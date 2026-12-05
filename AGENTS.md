@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Command Center
+- All dashboard config lives client-side in localStorage (`src/lib/dashboard-config.ts`, key `occ-dashboard-config-v1`) — no backend; must stay portable to Electron.
+- Panel content is a `PaneSource` union (demo | url | empty); URL panes render an iframe in `src/components/command/pane.tsx` — swap that element for an Electron `<webview>` when porting.
+- Blocked-iframe detection is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures.
