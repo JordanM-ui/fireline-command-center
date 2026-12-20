@@ -118,3 +118,52 @@ export function parseConfig(raw: unknown): DashboardConfig | null {
 }
 
 export const STORAGE_KEY = "occ-dashboard-config-v1";
+
+export function isValidUrl(u: string): boolean {
+  try {
+    const x = new URL(u);
+    return x.protocol === "http:" || x.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** Accepts a bare address, a full link, or a pasted <iframe> embed snippet and returns a loadable URL. */
+export function normalizeUrl(input: string): string {
+  let s = input.trim();
+  const embed = /<iframe[^>]*\ssrc\s*=\s*["']([^"']+)["']/i.exec(s);
+  if (embed?.[1]) s = embed[1].replace(/&amp;/g, "&").trim();
+  if (!s) return "";
+  if (s.startsWith("//")) return `https:${s}`;
+  if (/^https?:\/\//i.test(s)) return s;
+  const local = /^(localhost|\d{1,3}(\.\d{1,3}){3})(:|\/|$)/i.test(s);
+  return `${local ? "http" : "https"}://${s}`;
+}
+
+/** The panel settings a saved application applies when it is shown in a panel. */
+export function presetPatch(p: AppPreset): Partial<PaneConfig> {
+  return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, cropPx: p.cropPx, cropOn: p.cropPx > 0 };
+}
+
+/**
+ * Shows a saved application in an existing panel, or in a new one ("new").
+ * If that panel is not visible in the current layout, switches to the smallest layout that shows it.
+ */
+export function assignPreset(c: DashboardConfig, presetId: string, target: string): DashboardConfig {
+  const preset = c.presets.find((p) => p.id === presetId);
+  if (!preset) return c;
+  const patch = presetPatch(preset);
+  let panes: PaneConfig[];
+  let index: number;
+  if (target === "new") {
+    panes = [...c.panes, makePane(patch)];
+    index = panes.length - 1;
+  } else {
+    index = c.panes.findIndex((p) => p.id === target);
+    if (index < 0) return c;
+    panes = c.panes.map((p) => (p.id === target ? { ...p, ...patch } : p));
+  }
+  let layout = c.layout;
+  if (index >= LAYOUT_SLOTS[layout]) layout = index < LAYOUT_SLOTS.quad ? "quad" : "focus";
+  return { ...c, panes, layout, focusIndex: layout === "focus" ? index : c.focusIndex };
+}

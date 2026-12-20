@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "desktop": "vite build && npx --yes electron electron",
+    "desktop:dev": "npx --yes electron electron --dev",
+    "desktop:package": "vite build && node electron/stage.cjs && npx --yes @electron/packager electron --out=.output/desktop --overwrite"
   },
   "overrides": {
     "rolldown": "1.2.1",

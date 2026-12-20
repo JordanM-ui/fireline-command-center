@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { defaultConfig, demoPanes, newId, parseConfig, TEMPLATE_PRESETS, type AppPreset, type DashboardConfig } from "@/lib/dashboard-config";
+import { assignPreset, defaultConfig, demoPanes, isValidUrl, newId, normalizeUrl, parseConfig, TEMPLATE_PRESETS, type AppPreset, type DashboardConfig } from "@/lib/dashboard-config";
 
 interface Props {
   open: boolean;
@@ -19,6 +19,17 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
   const fileRef = useRef<HTMLInputElement>(null);
   const updatePreset = (id: string, patch: Partial<AppPreset>) =>
     setConfig((c) => ({ ...c, presets: c.presets.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+
+  const sendToPanel = (p: AppPreset, target: string) => {
+    if (!isValidUrl(normalizeUrl(p.url)) || p.url.includes("YOUR-AGENCY")) {
+      toast.error(`Add the real web address for ${p.name} first`);
+      return;
+    }
+    const where = target === "new" ? "a new panel" : `panel ${config.panes.findIndex((x) => x.id === target) + 1}`;
+    setConfig((c) => assignPreset(c, p.id, target));
+    onOpenChange(false);
+    toast.success(`${p.name} is now showing in ${where}`);
+  };
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
@@ -41,25 +52,25 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Settings & URL Manager</DialogTitle>
-          <DialogDescription>Saved applications, shift rotation and configuration backup. Everything is stored on this device.</DialogDescription>
+          <DialogDescription>Your list of saved applications, shift rotation and configuration backup. Everything is stored on this device.</DialogDescription>
         </DialogHeader>
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className={lbl}>Saved application presets</span>
+            <span className={lbl}>Saved applications</span>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => setConfig((c) => ({ ...c, presets: [...c.presets, ...TEMPLATE_PRESETS.filter((t) => !c.presets.some((p) => p.id === t.id))] }))}>Restore templates</Button>
               <Button size="sm" onClick={() => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name: "New Application", url: "https://", zoom: 100, refreshSec: 0, cropPx: 48 }] }))}><Plus className="mr-1 h-3.5 w-3.5" />Add</Button>
             </div>
           </div>
-          <div className="grid grid-cols-[1.2fr_2fr_70px_80px_70px_32px] gap-1.5 text-[11px] text-muted-foreground">
-            <span>Name</span><span>URL (paste your org's login URL)</span><span>Zoom %</span><span>Refresh</span><span>Crop px</span><span />
+          <div className="grid grid-cols-[1.2fr_2fr_70px_80px_70px_150px_32px] gap-1.5 text-[11px] text-muted-foreground">
+            <span>Name</span><span>URL (paste your org's login URL)</span><span>Zoom %</span><span>Refresh</span><span>Crop px</span><span>Show on dashboard</span><span />
           </div>
           {config.presets.map((p) => (
-            <div key={p.id} className="grid grid-cols-[1.2fr_2fr_70px_80px_70px_32px] items-center gap-1.5">
+            <div key={p.id} className="grid grid-cols-[1.2fr_2fr_70px_80px_70px_150px_32px] items-center gap-1.5">
               <Input className="h-8 text-xs" value={p.name} onChange={(e) => updatePreset(p.id, { name: e.target.value })} />
               <Input className="h-8 font-mono text-xs" value={p.url} onChange={(e) => updatePreset(p.id, { url: e.target.value })} />
               <Input className="h-8 text-xs" type="number" min={75} max={125} value={p.zoom} onChange={(e) => updatePreset(p.id, { zoom: Math.max(75, Math.min(125, Number(e.target.value) || 100)) })} />
@@ -67,10 +78,15 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
                 <option value={0}>Off</option><option value={30}>30s</option><option value={60}>1m</option><option value={300}>5m</option>
               </select>
               <Input className="h-8 text-xs" type="number" min={0} max={160} value={p.cropPx} onChange={(e) => updatePreset(p.id, { cropPx: Number(e.target.value) || 0 })} />
-              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setConfig((c) => ({ ...c, presets: c.presets.filter((x) => x.id !== p.id) }))}><Trash2 className="h-3.5 w-3.5" /></Button>
+              <select aria-label={`Show ${p.name} in a panel`} className="h-8 rounded-md border border-primary/50 bg-primary/10 px-1 text-xs font-semibold text-primary" value="" onChange={(e) => e.target.value && sendToPanel(p, e.target.value)}>
+                <option value="">Send to panel…</option>
+                {config.panes.map((pane, i) => <option key={pane.id} value={pane.id}>Panel {i + 1} — {pane.title}</option>)}
+                <option value="new">+ New panel</option>
+              </select>
+              <Button size="icon" variant="ghost" className="h-8 w-8" title={`Delete ${p.name}`} onClick={() => setConfig((c) => ({ ...c, presets: c.presets.filter((x) => x.id !== p.id) }))}><Trash2 className="h-3.5 w-3.5" /></Button>
             </div>
           ))}
-          <p className="text-[11px] text-muted-foreground">Assign a preset to any panel from that panel's gear menu.</p>
+          <p className="text-[11px] text-muted-foreground">This is your list of bookmarks. Saving one here does not put it on screen: use “Send to panel…” on its row, or the Source button on any panel.</p>
         </section>
 
         <section className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">

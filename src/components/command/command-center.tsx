@@ -4,7 +4,7 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { activeShift, defaultConfig, demoPanes, LAYOUT_SLOTS, makePane, parseConfig, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
+import { activeShift, defaultConfig, demoPanes, LAYOUT_SLOTS, makePane, newId, parseConfig, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
 import { Pane } from "./pane";
 import { SettingsDialog } from "./settings-dialog";
 
@@ -92,6 +92,7 @@ export function CommandCenter() {
         swapTargets={config.panes.filter((p) => p.id !== pane.id).map((p) => ({ id: p.id, title: p.title }))}
         onChange={(patch) => updatePane(pane.id, patch)}
         onSwap={(other) => swap(pane.id, other)}
+        onSavePreset={(name, url) => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name, url, zoom: 100, refreshSec: 0, cropPx: 48 }] }))}
         {...(config.panes.length > 1 ? { onRemove: () => setConfig((c) => ({ ...c, panes: c.panes.filter((p) => p.id !== pane.id), focusIndex: 0 })) } : {})}
       />
     );
@@ -190,8 +191,8 @@ export function CommandCenter() {
 
       {editMode && (
         <div className="flex shrink-0 items-center gap-3 border-b border-primary/40 bg-primary/10 px-3 py-1 text-xs text-primary">
-          <Pencil className="h-3 w-3" />Edit mode: rename panels, use “Swap…” to reorder, drag the dividers to resize.
-          {hidden > 0 && <span className="text-muted-foreground">{hidden} panel(s) not shown in this layout — swap them in or use Focus Mode.</span>}
+          <Pencil className="h-3 w-3" />Edit mode: rename panels, use “Swap position…” to move them around, drag the dividers to resize. To change what a panel shows, use its Source button.
+          {hidden > 0 && <span className="text-muted-foreground">{hidden} panel(s) not shown in this layout — swap their position or use Focus Mode.</span>}
         </div>
       )}
 

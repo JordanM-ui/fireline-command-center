@@ -31,5 +31,7 @@ use the editor.
 
 ## Command Center
 - All dashboard config lives client-side in localStorage (`src/lib/dashboard-config.ts`, key `occ-dashboard-config-v1`) — no backend; must stay portable to Electron.
-- Panel content is a `PaneSource` union (demo | url | empty); URL panes render an iframe in `src/components/command/pane.tsx` — swap that element for an Electron `<webview>` when porting.
+- Panel content is a `PaneSource` union (demo | url | empty); URL panes render an iframe in `src/components/command/pane.tsx`.
+- Desktop shell is `electron/main.cjs`: it serves the built app over `http://127.0.0.1:<port>` (TanStack Start has no `index.html` for `loadFile`) and strips only `X-Frame-Options` and CSP `frame-ancestors` from sub-frame responses, so panes stay plain iframes. Electron is run through `npx`, not a dependency, to keep the web build light.
+- Changing what a pane shows goes through `presetPatch` / `assignPreset` / `normalizeUrl` in `dashboard-config.ts` so the panel picker and the Settings dialog behave the same.
 - Blocked-iframe detection is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures.

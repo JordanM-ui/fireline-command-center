@@ -1,0 +1,7 @@
+{
+  "name": "command-center",
+  "productName": "Command Center",
+  "version": "1.0.0",
+  "description": "Fire/EMS Operations Command Center desktop app",
+  "main": "main.cjs"
+}
