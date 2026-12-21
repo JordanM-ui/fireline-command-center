@@ -24,6 +24,15 @@ describe("desktop build discovery", () => {
   it("specifies an Electron release so packaging does not depend on a local Electron install", () => {
     expect(scripts["desktop:package"]).toContain("--electron-version=45.8.2");
   });
+  it("setup wizard lets the user pick the folder, adds shortcuts and keeps settings on uninstall", () => {
+    const { nsis } = require("../../electron/installer.json");
+    expect(nsis.oneClick).toBe(false);
+    expect(nsis.allowToChangeInstallationDirectory).toBe(true);
+    expect(nsis.createDesktopShortcut).toBe("always");
+    expect(nsis.createStartMenuShortcut).toBe(true);
+    expect(nsis.deleteAppDataOnUninstall).toBe(false);
+    expect(scripts["desktop:installer"]).toContain("make-installer.cjs");
+  });
   it("opens dist/client builds", () => {
     const root = path.join(fixture(), "dist");
     complete(root, "client");

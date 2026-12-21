@@ -41,6 +41,24 @@ const LAYOUTS: { id: LayoutId; label: string; icon: ReactNode }[] = [
   { id: "focus", label: "Focus Mode", icon: <Square className="h-4 w-4" /> },
 ];
 
+// The clock ticks every second. It lives in its own small component so that tick redraws
+// only these few characters, not every panel on the wall (keeps CPU use low on 24/7 screens).
+// Shift is calculated from Settings, not supplied by CAD or the staffing application.
+function HeaderClock({ shift }: { shift: DashboardConfig["shift"] }) {
+  const now = useClock();
+  const hhmmss = (d: Date | null, utc = false) => !d ? "--:--:--" : [utc ? d.getUTCHours() : d.getHours(), utc ? d.getUTCMinutes() : d.getMinutes(), utc ? d.getUTCSeconds() : d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+  return (
+    <div className="flex items-center gap-4 font-mono">
+      <span className="text-2xl font-bold tabular-nums leading-none tracking-wider">{hhmmss(now)}</span>
+      <span className="hidden flex-col leading-tight sm:flex">
+        <span className="text-[10px] text-muted-foreground">ZULU</span>
+        <span className="text-xs tabular-nums">{hhmmss(now, true)}Z</span>
+      </span>
+      <span className="rounded-sm border border-primary/50 bg-primary/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-primary">{now ? activeShift(now, shift) : "—"}-Shift</span>
+    </div>
+  );
+}
+
 function Handle({ vertical }: { vertical?: boolean }) {
   return (
     <Separator className={cn("group relative flex items-center justify-center", vertical ? "h-1.5" : "w-1.5")}>
@@ -51,7 +69,6 @@ function Handle({ vertical }: { vertical?: boolean }) {
 
 export function CommandCenter() {
   const [config, setConfig] = useDashboardConfig();
-  const now = useClock();
   const [editMode, setEditMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [kiosk, setKiosk] = useState(false);
@@ -150,9 +167,6 @@ export function CommandCenter() {
     );
   }
 
-  // Shift is calculated from Settings, not supplied by CAD or the staffing application.
-  const shift = now ? activeShift(now, config.shift) : "—";
-  const hhmmss = (d: Date | null, utc = false) => !d ? "--:--:--" : [utc ? d.getUTCHours() : d.getHours(), utc ? d.getUTCMinutes() : d.getMinutes(), utc ? d.getUTCSeconds() : d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
   const hidden = config.panes.length - slots;
 
   return (
@@ -172,14 +186,7 @@ export function CommandCenter() {
           </span>
         </div>
 
-        <div className="flex items-center gap-4 font-mono">
-          <span className="text-2xl font-bold tabular-nums leading-none tracking-wider">{hhmmss(now)}</span>
-          <span className="hidden flex-col leading-tight sm:flex">
-            <span className="text-[10px] text-muted-foreground">ZULU</span>
-            <span className="text-xs tabular-nums">{hhmmss(now, true)}Z</span>
-          </span>
-          <span className="rounded-sm border border-primary/50 bg-primary/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-primary">{shift}-Shift</span>
-        </div>
+        <HeaderClock shift={config.shift} />
 
         <div className="flex items-center justify-end gap-1">
           <div className="flex rounded-sm border border-border p-0.5">

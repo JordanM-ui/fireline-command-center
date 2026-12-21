@@ -35,5 +35,7 @@ use the editor.
 - Desktop shell is `electron/main.cjs`: it serves the built app over `http://127.0.0.1:<port>` (TanStack Start has no `index.html` for `loadFile`) and strips only `X-Frame-Options` and CSP `frame-ancestors` from sub-frame responses, so panes stay plain iframes. Electron is run through `npx`, not a dependency, to keep the web build light.
 - Desktop launch and staging share `electron/build-paths.cjs` for complete dist/.output builds with client/public assets; source launches prefer fresh project builds and packaged launches use bundled files, preventing missing-build errors and stale copies.
 - Keep an explicit stable `--electron-version` in the packaging command: Electron is not installed locally, so Packager cannot infer its version.
+- The Windows setup wizard is electron-builder NSIS (`electron/installer.json`, `electron/make-installer.cjs`) run with `--prepackaged` on the Packager output and `signAndEditExecutable: false`, so Packager stays the single source of the app folder and no code-signing tools are downloaded.
+- Anything that ticks every second (the header clock) lives in its own leaf component so panes do not re-render on each tick.
 - Changing what a pane shows goes through `presetPatch` / `assignPreset` / `normalizeUrl` in `dashboard-config.ts` so the panel picker and the Settings dialog behave the same.
 - Blocked-iframe detection is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures.

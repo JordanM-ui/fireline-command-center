@@ -1,0 +1,20 @@
+{
+  "appId": "com.commandcenter.desktop",
+  "productName": "Command Center",
+  "electronVersion": "45.8.2",
+  "directories": { "output": "../.output/installer" },
+  "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowElevation": true,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": "always",
+    "createStartMenuShortcut": true,
+    "shortcutName": "Command Center",
+    "uninstallDisplayName": "Command Center",
+    "artifactName": "Command-Center-Setup-${version}.${ext}",
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false
+  }
+}

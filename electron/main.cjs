@@ -3,6 +3,7 @@
 //   npm run desktop          build the dashboard and open it as a desktop app (no internet needed for the app itself)
 //   npm run desktop:dev      open the desktop window on the running dev server (start `npm run dev` first)
 //   npm run desktop:package  produce a double-clickable app in .output/desktop
+//   npm run desktop:installer  produce the Windows setup wizard in .output/installer (see installer.json)
 //
 // Add `-- --kiosk` to open full screen with no window frame (wall monitors).
 //
@@ -120,7 +121,8 @@ function createWindow() {
     kiosk: KIOSK,
     title: app.getName(),
     // External pages must not get Node access; keep both security settings as written.
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    // spellcheck is off to save memory; the dashboard has no long text fields.
+    webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   win.loadURL(DEV ? DEV_URL : `http://${HOST}/`);
 }

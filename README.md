@@ -29,7 +29,17 @@ npm run desktop
 
 This is a source-code launcher, not a standalone `.exe`. First-time setup needs internet access and can take several minutes.
 
-### Windows: make a standalone app for staff
+### Windows: make a setup wizard for staff (recommended)
+
+1. On the setup computer (Node.js LTS installed), double-click **make-installer.bat**. When it finishes it opens `.output/installer`.
+2. Give staff the single file **Command-Center-Setup-1.0.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
+3. The wizard asks who to install for and which folder to use, then adds a Desktop and Start menu shortcut and offers to launch the app.
+4. To pin it to the taskbar: start the app, right-click its taskbar icon, choose **Pin to taskbar**. Windows does not let installers do this for you.
+5. To remove it: **Settings → Apps → Installed apps → Command Center → Uninstall**, or run **Uninstall Command Center.exe** in the install folder. Saved dashboards are kept unless you delete them yourself.
+
+The installer is unsigned, so Windows SmartScreen may show "Windows protected your PC" (More info → Run anyway). Wizard options live in `electron/installer.json`.
+
+### Windows: make a standalone app folder (no installer)
 
 1. On the setup computer, double-click **package-desktop.bat**. It builds and packages the app, then opens `.output/desktop`.
 2. Open the generated folder, such as `Command Center-win32-x64`, and double-click **Command Center.exe**.
