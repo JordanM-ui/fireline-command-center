@@ -2,10 +2,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const from = path.join(__dirname, "..", "dist");
+const { findBuild } = require("./build-paths.cjs");
+const build = findBuild([path.join(__dirname, "..", "dist"), path.join(__dirname, "..", ".output")]);
+const from = build?.root;
 const to = path.join(__dirname, "dist");
-if (!fs.existsSync(from)) {
-  console.error("No build found. Run `npm run build` first.");
+if (!from) {
+  console.error("No complete build found in dist or .output. Run npm run build and check its errors first.");
   process.exit(1);
 }
 fs.rmSync(to, { recursive: true, force: true });

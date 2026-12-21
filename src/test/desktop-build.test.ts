@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const { findBuild, buildRoots } = require("../../electron/build-paths.cjs");
+const temps: string[] = [];
+function fixture() {
+  const root = mkdtempSync(path.join(tmpdir(), "command-desktop-"));
+  temps.push(root);
+  return root;
+}
+function complete(root: string, assets: string) {
+  mkdirSync(path.join(root, "server"), { recursive: true });
+  mkdirSync(path.join(root, assets, "assets"), { recursive: true });
+  writeFileSync(path.join(root, "server", "index.mjs"), "export default { fetch() {} };");
+}
+afterEach(() => temps.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+describe("desktop build discovery", () => {
+  it("opens dist/client builds", () => {
+    const root = path.join(fixture(), "dist");
+    complete(root, "client");
+    expect(findBuild([root])).toEqual({ root, server: path.join(root, "server", "index.mjs"), client: path.join(root, "client") });
+  });
+  it("opens exported .output/public builds rather than rejecting a successful build", () => {
+    const repo = fixture();
+    const root = path.join(repo, ".output");
+    complete(root, "public");
+    expect(findBuild(buildRoots(path.join(repo, "electron")))?.client).toBe(path.join(root, "public"));
+  });
+  it("skips incomplete folders and uses a fresh build rather than an old packaged copy", () => {
+    const repo = fixture();
+    mkdirSync(path.join(repo, "dist"));
+    complete(path.join(repo, ".output"), "public");
+    complete(path.join(repo, "electron", "dist"), "client");
+    expect(findBuild(buildRoots(path.join(repo, "electron")))?.root).toBe(path.join(repo, ".output"));
+  });
+  it("packaged apps load their own bundled files", () => {
+    const repo = fixture();
+    complete(path.join(repo, "dist"), "client");
+    complete(path.join(repo, "electron", "dist"), "public");
+    expect(findBuild(buildRoots(path.join(repo, "electron"), true))?.root).toBe(path.join(repo, "electron", "dist"));
+  });
+  it("reports no build when the server or client assets are missing", () => {
+    const root = fixture();
+    mkdirSync(path.join(root, "server"));
+    writeFileSync(path.join(root, "server", "index.mjs"), "");
+    expect(findBuild([root])).toBeNull();
+  });
+});

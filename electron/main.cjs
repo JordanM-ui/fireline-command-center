@@ -24,10 +24,12 @@ const DEV_URL = process.env.OCC_DEV_URL || "http://localhost:8080";
 // Saved layouts live under this address, so keep productName unchanged across versions.
 const PORT = 20000 + ([...app.getName()].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % 12000);
 const HOST = `127.0.0.1:${PORT}`;
-// Packaged: the build is copied next to this file. From the repo: use the project's dist folder.
-const DIST = [path.join(__dirname, "dist"), path.join(__dirname, "..", "dist")].find((d) => fs.existsSync(d)) ?? path.join(__dirname, "dist");
-const SERVER = ["index.mjs", "index.js"].map((f) => path.join(DIST, "server", f)).find((f) => fs.existsSync(f));
-const CLIENT = SERVER ? path.join(DIST, "client") : DIST;
+// Use the same build detection for source launches and packaged copies.
+const { findBuild, buildRoots } = require("./build-paths.cjs");
+const roots = buildRoots(__dirname, app.isPackaged);
+const build = findBuild(roots);
+const SERVER = build?.server;
+const CLIENT = build?.client;
 
 async function fileResponse(file, range) {
   const { size } = fs.statSync(file);
@@ -44,7 +46,7 @@ async function fileResponse(file, range) {
 
 let appServer;
 // Serve built files locally; page requests use TanStack's server output (not loadFile).
-// If production opens blank, check DIST/SERVER and the build output before changing this.
+// If production opens blank, check build/SERVER and the build output before changing this.
 async function respond(req) {
   const url = new URL(req.url, `http://${HOST}`);
   const file = path.join(CLIENT, decodeURIComponent(url.pathname));
@@ -144,8 +146,8 @@ app.on("window-all-closed", () => app.quit());
 app.whenReady().then(() => {
   allowEmbedding();
   if (DEV) return createWindow();
-  if (!fs.existsSync(CLIENT)) {
-    dialog.showErrorBox(app.getName(), "The dashboard has not been built yet. Run `npm run desktop` from the project folder.");
+  if (!build) {
+    dialog.showErrorBox(app.getName(), `No complete dashboard build was found. Checked:\n${roots.join("\n")}\n\nDouble-click run-desktop.bat in the extracted project folder. If it fails, share the terminal error above this message.`);
     return app.quit();
   }
   server.once("error", (error) => {
