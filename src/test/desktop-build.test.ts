@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
+const { scripts } = require("../../package.json");
 const { findBuild, buildRoots } = require("../../electron/build-paths.cjs");
 const temps: string[] = [];
 function fixture() {
@@ -20,6 +21,9 @@ function complete(root: string, assets: string) {
 afterEach(() => temps.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 describe("desktop build discovery", () => {
+  it("specifies an Electron release so packaging does not depend on a local Electron install", () => {
+    expect(scripts["desktop:package"]).toContain("--electron-version=45.8.2");
+  });
   it("opens dist/client builds", () => {
     const root = path.join(fixture(), "dist");
     complete(root, "client");
