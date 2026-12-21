@@ -17,6 +17,8 @@ const lbl = "font-mono text-[10px] uppercase tracking-wider text-muted-foregroun
 
 export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  // Bookmarks and active panels are separate copies: editing a bookmark does not update a panel.
+  // Send it to that panel again to apply the new URL, zoom, refresh, and crop settings.
   const updatePreset = (id: string, patch: Partial<AppPreset>) =>
     setConfig((c) => ({ ...c, presets: c.presets.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
 
@@ -31,6 +33,8 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
     toast.success(`${p.name} is now showing in ${where}`);
   };
 
+  // Backup contains layout and URLs, not website passwords, cookies, or signed-in sessions.
+  // Treat it as private if URLs contain internal addresses or access tokens.
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -39,6 +43,7 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  // Import replaces the entire setup, rather than merging bookmarks or panels.
   const importJson = async (f: File) => {
     try {
       const parsed = parseConfig(JSON.parse(await f.text()));

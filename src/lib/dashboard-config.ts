@@ -1,3 +1,4 @@
+// Shared settings model: add new panel options here, then expose them in pane.tsx.
 export type DemoModule = "cad" | "roster" | "analytics";
 export type PaneSource =
   | { kind: "demo"; module: DemoModule }
@@ -37,6 +38,7 @@ export interface DashboardConfig {
   shift: { anchorDate: string; startHour: number; names: string[] };
 }
 
+// Visible panel counts. Keep these in sync with the grids in command-center.tsx.
 export const LAYOUT_SLOTS: Record<LayoutId, number> = { command: 3, quad: 4, columns: 3, focus: 99 };
 
 export const DEMO_LABELS: Record<DemoModule, string> = {
@@ -63,6 +65,7 @@ export function makePane(partial: Partial<PaneConfig> = {}): PaneConfig {
   };
 }
 
+// Starter bookmarks only; YOUR-AGENCY links must be replaced before use.
 export const TEMPLATE_PRESETS: AppPreset[] = [
   { id: "tpl-imagetrend", name: "ImageTrend Elite", url: "https://YOUR-AGENCY.imagetrendelite.com/Elite/", zoom: 100, refreshSec: 300, cropPx: 56 },
   { id: "tpl-tyler", name: "Tyler Technologies Web CAD", url: "https://YOUR-AGENCY.tylertech.cloud/CAD/", zoom: 100, refreshSec: 60, cropPx: 48 },
@@ -78,6 +81,7 @@ export function demoPanes(): PaneConfig[] {
   ];
 }
 
+// First-run/reset defaults only. Existing saved setups override these values.
 export function defaultConfig(): DashboardConfig {
   return {
     version: 1,
@@ -101,6 +105,7 @@ export function activeShift(now: Date, shift: DashboardConfig["shift"]): string 
   return shift.names[idx] ?? "A";
 }
 
+// Used for both saved settings and JSON imports. This fills defaults, not a full schema validation.
 export function parseConfig(raw: unknown): DashboardConfig | null {
   if (!raw || typeof raw !== "object") return null;
   const c = raw as Partial<DashboardConfig>;
@@ -117,6 +122,7 @@ export function parseConfig(raw: unknown): DashboardConfig | null {
   };
 }
 
+// Changing this key hides existing saved setups; export a backup before changing it.
 export const STORAGE_KEY = "occ-dashboard-config-v1";
 
 export function isValidUrl(u: string): boolean {
@@ -141,6 +147,7 @@ export function normalizeUrl(input: string): string {
 }
 
 /** The panel settings a saved application applies when it is shown in a panel. */
+// Keep preset-to-panel changes here so Settings and the Source picker behave alike.
 export function presetPatch(p: AppPreset): Partial<PaneConfig> {
   return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, cropPx: p.cropPx, cropOn: p.cropPx > 0 };
 }
@@ -164,6 +171,7 @@ export function assignPreset(c: DashboardConfig, presetId: string, target: strin
     panes = c.panes.map((p) => (p.id === target ? { ...p, ...patch } : p));
   }
   let layout = c.layout;
+  // Reveal a target outside the current grid: fourth panel uses Quad; later panels use Focus.
   if (index >= LAYOUT_SLOTS[layout]) layout = index < LAYOUT_SLOTS.quad ? "quad" : "focus";
   return { ...c, panes, layout, focusIndex: layout === "focus" ? index : c.focusIndex };
 }

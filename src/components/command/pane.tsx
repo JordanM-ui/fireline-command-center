@@ -38,6 +38,7 @@ export function Pane({ pane, presets, editMode, swapTargets, onChange, onSwap, o
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const url = pane.source.kind === "url" ? pane.source.url : "";
 
+  // A new iframe key forces a full reload; auto-refresh can interrupt work inside a site.
   const refresh = () => { setNonce((n) => n + 1); setLastRefresh(new Date()); };
 
   useEffect(() => {
@@ -50,6 +51,8 @@ export function Pane({ pane, presets, editMode, swapTargets, onChange, onSwap, o
     if (pane.source.kind !== "url") { setLoad("idle"); return; }
     if (!isValidUrl(url)) { setLoad("blocked"); return; }
     setLoad("loading");
+    // 12 seconds is a fallback guess, not proof of blocking: cross-site failures are hidden.
+    // An iframe load event also cannot prove success; the manual "Not loading?" control helps.
     timeoutRef.current = setTimeout(() => setLoad((s) => (s === "loading" ? "blocked" : s)), 12000);
     return () => { if (timeoutRef.current) clearTimeout(timeoutRef.current); };
   }, [url, nonce, pane.source.kind]);
@@ -57,6 +60,7 @@ export function Pane({ pane, presets, editMode, swapTargets, onChange, onSwap, o
   const status =
     pane.source.kind === "demo" ? "ok" : pane.source.kind === "empty" ? "idle" : load === "loaded" ? "ok" : load === "loading" ? "warn" : "alert";
   const dotCls = { ok: "bg-status-ok", warn: "bg-status-warn animate-pulse", alert: "bg-status-alert", idle: "bg-status-idle" }[status];
+  // Zoom is a percentage; crop moves the whole view upward, without editing the external site.
   const scale = pane.zoom / 100;
   const crop = pane.cropOn ? pane.cropPx : 0;
 
@@ -110,6 +114,7 @@ export function Pane({ pane, presets, editMode, swapTargets, onChange, onSwap, o
             <DemoModuleView module={pane.source.module} />
           </div>
         )}
+        {/* External sites live here. Electron removes frame restrictions in electron/main.cjs, not here. */}
         {pane.source.kind === "url" && isValidUrl(url) && (
           <iframe
             key={nonce}
@@ -177,6 +182,8 @@ function SourcePicker({ pane, presets, onChange, onSavePreset, large }: { pane: 
   const currentUrl = pane.source.kind === "url" ? pane.source.url : "";
 
   const done = (label: string) => { setOpen(false); setError(""); toast.success(`Now showing ${label}`); };
+  // Loading changes this panel immediately; saving also adds a bookmark for other panels.
+  // URL cleanup is shared with Settings through normalizeUrl in dashboard-config.ts.
   const loadLink = () => {
     const url = normalizeUrl(draftUrl);
     if (!isValidUrl(url)) { setError("That doesn't look like a web address. Paste a link such as https://example.com"); return; }

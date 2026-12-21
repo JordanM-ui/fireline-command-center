@@ -8,6 +8,8 @@ import { activeShift, defaultConfig, demoPanes, LAYOUT_SLOTS, makePane, newId, p
 import { Pane } from "./pane";
 import { SettingsDialog } from "./settings-dialog";
 
+// Device-local settings: load after the page mounts, then save every change below.
+// If settings disappear, check STORAGE_KEY and storage errors before changing defaults.
 function useDashboardConfig() {
   const [config, setConfigState] = useState<DashboardConfig | null>(null);
   useEffect(() => {
@@ -68,6 +70,7 @@ export function CommandCenter() {
     else { setKiosk(false); if (document.fullscreenElement) await document.exitFullscreen(); }
   };
 
+  // Change one panel by its stable ID; swapping below changes position, not its content.
   const updatePane = (id: string, patch: Partial<PaneConfig>) => setConfig((c) => ({ ...c, panes: c.panes.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
   const swap = (a: string, b: string) => setConfig((c) => {
     const panes = [...c.panes];
@@ -77,6 +80,7 @@ export function CommandCenter() {
     panes[i] = pb; panes[j] = pa;
     return { ...c, panes };
   });
+  // Divider sizes are stored per grid group. Renaming group IDs loses those saved sizes.
   const saveSizes = (groupId: string) => (layout: Record<string, number>) => setConfig((c) => ({ ...c, sizes: { ...c.sizes, [groupId]: layout } }));
 
   const slots = Math.min(LAYOUT_SLOTS[config.layout], config.panes.length);
@@ -101,6 +105,7 @@ export function CommandCenter() {
     <Group id={id} orientation={orientation} className="h-full w-full" onLayoutChanged={saveSizes(id)} {...(config.sizes[id] ? { defaultLayout: config.sizes[id] } : {})}>{children}</Group>
   );
 
+  // Change defaultSize/minSize here to adjust the grids; saved divider sizes take priority.
   let grid: ReactNode;
   if (config.layout === "command") {
     grid = grp("command-h", "horizontal", <>
@@ -145,6 +150,7 @@ export function CommandCenter() {
     );
   }
 
+  // Shift is calculated from Settings, not supplied by CAD or the staffing application.
   const shift = now ? activeShift(now, config.shift) : "—";
   const hhmmss = (d: Date | null, utc = false) => !d ? "--:--:--" : [utc ? d.getUTCHours() : d.getHours(), utc ? d.getUTCMinutes() : d.getMinutes(), utc ? d.getUTCSeconds() : d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
   const hidden = config.panes.length - slots;

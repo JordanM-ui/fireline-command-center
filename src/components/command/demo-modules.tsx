@@ -3,6 +3,8 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import type { DemoModule } from "@/lib/dashboard-config";
 import { cn } from "@/lib/utils";
 
+// All content in this file is invented simulation data, not a connection to agency systems.
+// Timer values are milliseconds (1000 = one second); cleanup stops timers when panels unmount.
 function useTick(ms: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -14,6 +16,7 @@ function useTick(ms: number) {
 
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)] as T;
 
+// Edit these lists to customize sample incident types, units, streets, and roster names.
 const CALL_TYPES: { type: string; pri: 1 | 2 | 3; units: string[] }[] = [
   { type: "Structure Fire", pri: 1, units: ["E-1", "E-3", "L-2", "BC-1", "M-4"] },
   { type: "ALS Medical", pri: 2, units: ["M-4", "E-5"] },

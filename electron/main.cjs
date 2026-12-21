@@ -18,6 +18,7 @@ const { pathToFileURL } = require("node:url");
 
 const DEV = process.argv.includes("--dev");
 const KIOSK = process.argv.includes("--kiosk");
+// For a custom dev port, set OCC_DEV_URL; this has no effect on the packaged app.
 const DEV_URL = process.env.OCC_DEV_URL || "http://localhost:8080";
 
 // Saved layouts live under this address, so keep productName unchanged across versions.
@@ -42,6 +43,8 @@ async function fileResponse(file, range) {
 }
 
 let appServer;
+// Serve built files locally; page requests use TanStack's server output (not loadFile).
+// If production opens blank, check DIST/SERVER and the build output before changing this.
 async function respond(req) {
   const url = new URL(req.url, `http://${HOST}`);
   const file = path.join(CLIENT, decodeURIComponent(url.pathname));
@@ -62,6 +65,7 @@ async function respond(req) {
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
+// This server is local-only. Keep the host checks and 127.0.0.1 binding below.
 const server = http.createServer(async (req, res) => {
   const site = req.headers["sec-fetch-site"];
   const navigation = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" && req.headers["sec-fetch-dest"] === "document";
@@ -83,6 +87,8 @@ const server = http.createServer(async (req, res) => {
 // Let panels show sites that forbid being embedded. Only responses loaded inside a panel are
 // touched, and only the two embedding rules are removed; the rest of each site's security
 // policy is left as the site sent it.
+// This does not bypass sign-ins, VPNs, certificates, cookie limits, or site-level checks.
+// Keep other CSP directives intact; do not disable webSecurity to troubleshoot a panel.
 function allowEmbedding() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "subFrame" || !details.responseHeaders) return callback({});
@@ -111,6 +117,7 @@ function createWindow() {
     autoHideMenuBar: true,
     kiosk: KIOSK,
     title: app.getName(),
+    // External pages must not get Node access; keep both security settings as written.
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.loadURL(DEV ? DEV_URL : `http://${HOST}/`);
