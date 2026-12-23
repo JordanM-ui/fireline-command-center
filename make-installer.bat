@@ -16,7 +16,7 @@ echo Building the setup wizard. Internet access is required the first time. This
 call npm.cmd run desktop:installer
 if errorlevel 1 goto failed
 explorer "%~dp0.output\installer"
-echo Done. Give staff the file named Command-Center-Setup-1.0.0.exe - that one file is the whole installer.
+echo Done. Give staff the file named Command-Center-Setup-1.1.0.exe - that one file is the whole installer.
 pause
 exit /b 0
 :failed

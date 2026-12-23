@@ -31,11 +31,14 @@ use the editor.
 
 ## Command Center
 - All dashboard config lives client-side in localStorage (`src/lib/dashboard-config.ts`, key `occ-dashboard-config-v1`) — no backend; must stay portable to Electron.
-- Panel content is a `PaneSource` union (demo | url | empty); URL panes render an iframe in `src/components/command/pane.tsx`.
-- Desktop shell is `electron/main.cjs`: it serves the built app over `http://127.0.0.1:<port>` (TanStack Start has no `index.html` for `loadFile`) and strips only `X-Frame-Options` and CSP `frame-ancestors` from sub-frame responses, so panes stay plain iframes. Electron is run through `npx`, not a dependency, to keep the web build light.
+- Panel content is a `PaneSource` union (demo | url | empty). In the desktop app a URL pane is a native `WebContentsView` positioned over the pane's box (`src/lib/desktop-bridge.ts` ↔ `electron/preload.cjs` ↔ `electron/main.cjs`), because iframes break cross-site sign-in cookies; in a plain browser it falls back to an iframe in `pane.tsx`.
+- Desktop shell is `electron/main.cjs`: it serves the built app over `http://127.0.0.1:<port>` (TanStack Start has no `index.html` for `loadFile`) with a strict CSP on the dashboard page. Panel sites and their pop-ups share the `persist:panels` session, deny-by-default permissions, and no preload; only the dashboard origin may send `panel:*` IPC. Electron is run through `npx`, not a dependency, to keep the web build light.
 - Desktop launch and staging share `electron/build-paths.cjs` for complete dist/.output builds with client/public assets; source launches prefer fresh project builds and packaged launches use bundled files, preventing missing-build errors and stale copies.
 - Keep an explicit stable `--electron-version` in the packaging command: Electron is not installed locally, so Packager cannot infer its version.
 - The Windows setup wizard is electron-builder NSIS (`electron/installer.json`, `electron/make-installer.cjs`) run with `--prepackaged` on the Packager output and `signAndEditExecutable: false`, so Packager stays the single source of the app folder and no code-signing tools are downloaded.
 - Anything that ticks every second (the header clock) lives in its own leaf component so panes do not re-render on each tick.
 - Changing what a pane shows goes through `presetPatch` / `assignPreset` / `normalizeUrl` in `dashboard-config.ts` so the panel picker and the Settings dialog behave the same.
-- Blocked-iframe detection is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures.
+- Blocked-iframe detection (browser only) is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures; the desktop app reports real load failures from the view.
+- Native views paint above the page, so they are hidden while any Radix dialog/popover is open or a panel is being dragged (`hideAll`), and a view is hidden in a layout-effect cleanup so a moving pane is re-shown by its new mount.
+- Every pane change goes through `applyPanePatch` (a new source clears `lastUrl`); reordering uses `movePane`, adding uses `addPane`, so drag-and-drop, Settings and the pane menu agree.
+- Pane header controls collapse by container width (`@container`), not viewport width, since panes vary in size.

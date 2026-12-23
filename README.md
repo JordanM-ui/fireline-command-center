@@ -13,7 +13,7 @@ Open http://localhost:8080. In a normal browser, sites that forbid embedding (mo
 
 ## Run it as a desktop app
 
-The desktop app removes frame-header restrictions from embedded pages. It does not bypass sign-ins, VPN requirements, cookie restrictions, or a site's own embedding checks. Not every external service is guaranteed to work.
+In the desktop app every website panel is its own real browser view placed over the panel's box, so each site behaves as it does in an ordinary browser tab: sign-ins, site keys and sites that refuse to be embedded work the same way for any site. Sign-ins are remembered between restarts and shared by all panels and pop-up windows. Each panel reopens on the page it was last on. It does not bypass sign-ins, VPN requirements or certificates. Panel sites cannot use the camera, microphone, notifications, pointer lock, location or attached devices (see `lockDownSites` in `electron/main.cjs`).
 
 ```
 npm install
@@ -32,7 +32,7 @@ This is a source-code launcher, not a standalone `.exe`. First-time setup needs 
 ### Windows: make a setup wizard for staff (recommended)
 
 1. On the setup computer (Node.js LTS installed), double-click **make-installer.bat**. When it finishes it opens `.output/installer`.
-2. Give staff the single file **Command-Center-Setup-1.0.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
+2. Give staff the single file **Command-Center-Setup-1.1.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
 3. The wizard asks who to install for and which folder to use, then adds a Desktop and Start menu shortcut and offers to launch the app.
 4. To pin it to the taskbar: start the app, right-click its taskbar icon, choose **Pin to taskbar**. Windows does not let installers do this for you.
 5. To remove it: **Settings → Apps → Installed apps → Command Center → Uninstall**, or run **Uninstall Command Center.exe** in the install folder. Saved dashboards are kept unless you delete them yourself.
@@ -57,13 +57,15 @@ A packaged app may show an unknown-publisher warning because it is unsigned.
 
 ## Using the dashboard
 
-- **Source** button on a panel: pick a saved application, paste a new link, or pick a demo feed.
-- **Settings** (gear, top right): the list of saved applications. "Send to panel…" puts one on screen.
-- **Edit Layout**: rename panels, swap their positions, add panels. Drag the dividers to resize.
-- **Export / Import JSON** in Settings moves a setup to another computer. The browser version and the desktop app keep separate setups.
+- **Top bar**: choose a view (Split, Grid, Columns, Single), go Full screen, or open Settings. In full screen, move the mouse to the very top of the screen to bring the bar back.
+- **Source** button on a panel: pick a saved site, paste a new web address, or pick an example screen.
+- **Six dots** at a panel's top-left corner: hold and drag to move the panel; the others slide out of the way. "Swap position" in the panel's options (sliders button) does the same without dragging.
+- **Settings** (gear): the list of panels and where each one sits, the list of saved sites, the shift schedule, backup files, and the red **Load demo view** button.
+- **Save / Load a backup file** in Settings moves a setup to another computer. The browser version and the desktop app keep separate setups.
 
 ## Where things are
 
 - `src/components/command/` the dashboard, panels, demo feeds and settings
 - `src/lib/dashboard-config.ts` saved settings and their rules
-- `electron/` the desktop shell
+- `src/lib/desktop-bridge.ts` what the dashboard can ask the desktop app to do
+- `electron/` the desktop shell (`main.cjs` places the site views, `preload.cjs` is the doorway to the dashboard)

@@ -6,3 +6,6 @@
 - [x] Windows setup wizard (install folder choice, Desktop/Start menu shortcuts, uninstaller) via make-installer.bat.
 - [x] Reduce idle resource use (clock no longer redraws every panel each second).
 - [ ] Run make-installer.bat on the user's Windows PC and confirm install, shortcuts and uninstall (final installer step cannot run in this sandbox).
+- [x] 1.1 (DEV branch): labeled larger top bar, drag-and-drop panels, merged Settings with panel list, red Load demo view, plain wording.
+- [x] 1.1 desktop: every site panel is a native browser view (fixes sign-in loops for any site), remembers last page, blocks camera/mic/notifications, strict page rules for the dashboard.
+- [ ] Confirm PowerDMS sign-in inside a panel on the user's Windows PC with the 1.1 installer (needs the agency account).
