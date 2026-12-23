@@ -3,7 +3,7 @@ import { Columns3, Grid2x2, Maximize, Minimize, PanelsLeftRight, Pencil, Plus, S
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
@@ -102,6 +102,13 @@ export function CommandCenter() {
   const [editing, setEditing] = useState<{ before: DashboardConfig; name: string; viewId: string | null } | null>(null);
   // Panel order (by ID) from before a move made outside Custom view mode; set while the app asks whether to keep it.
   const [unsavedOrder, setUnsavedOrder] = useState<string[] | null>(null);
+  // Restart after every move, not the clock tick or unrelated dashboard changes.
+  // Leaving the notice alone keeps the arrangement already saved on this computer.
+  useEffect(() => {
+    if (!unsavedOrder) return;
+    const timer = setTimeout(() => setUnsavedOrder(null), 45_000);
+    return () => clearTimeout(timer);
+  }, [unsavedOrder]);
   const [kiosk, setKiosk] = useState(false);
   const [barShown, setBarShown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -143,9 +150,9 @@ export function CommandCenter() {
   // Change one panel by its stable ID; swapping below changes position, not its content.
   const updatePane = (id: string, patch: Partial<PaneConfig>) => setConfig((c) => ({ ...c, panes: c.panes.map((p) => (p.id === id ? applyPanePatch(p, patch) : p)) }));
   // Every move goes through here. Outside Custom view mode the first move remembers the old order,
-  // which opens the "Changes are unsaved" question below.
+  // which shows the non-blocking notice below. A fresh array restarts its 45-second timer.
   const arrange = (fn: (c: DashboardConfig) => DashboardConfig) => {
-    if (!editing) setUnsavedOrder((order) => order ?? config.panes.map((p) => p.id));
+    if (!editing) setUnsavedOrder((order) => [...(order ?? config.panes.map((p) => p.id))]);
     setConfig(fn);
   };
   const oldOrder = (c: DashboardConfig, order: string[]) => order.flatMap((id) => c.panes.filter((p) => p.id === id));
@@ -173,6 +180,7 @@ export function CommandCenter() {
   };
   const editView = (view: CustomView) => {
     setSettingsOpen(false);
+    setUnsavedOrder(null);
     setEditing({ before: config, name: view.name, viewId: view.id });
     setConfig((c) => applyView(c, view));
   };
@@ -303,10 +311,10 @@ export function CommandCenter() {
               <AlertDialogTrigger disabled={editing !== null} className={cn(barBtn, editing ? "bg-primary text-primary-foreground" : barIdle)} title="Arrange your panels and save them as a named view"><Pencil className={ICON} />Custom view</AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle>You are about to customize your panels</AlertDialogTitle><AlertDialogDescription className="text-base">Custom view lets you set up the dashboard for one task. Drag panels by their six dots, press Change site on a panel to pick what it shows, and choose an arrangement in the top bar. When it looks right, name it and press Save view — the panels and their sites are saved together, so you can switch back to this whole setup later or share it. Nothing is kept until you save.</AlertDialogDescription></AlertDialogHeader>
-                <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => setEditing({ before: config, name: "", viewId: null })}>Start customizing</AlertDialogAction></AlertDialogFooter>
+                <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => { setUnsavedOrder(null); setEditing({ before: config, name: "", viewId: null }); }}>Start customizing</AlertDialogAction></AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            {config.views.length > 0 && !editing && <label className="flex h-12 items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setConfig((c) => applyView(c, view)); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
+            {config.views.length > 0 && !editing && <label className="flex h-12 items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setUnsavedOrder(null); setConfig((c) => applyView(c, view)); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
           </div>
           <div className={barGroup}>
             <button title={kiosk ? "Leave full screen" : "Fill the whole screen and tuck this bar away"} onClick={() => void toggleKiosk()} className={cn(barBtn, barIdle)}>{kiosk ? <Minimize className={ICON} /> : <Maximize className={ICON} />}{kiosk ? "Exit full screen" : "Full screen"}</button>
@@ -334,17 +342,20 @@ export function CommandCenter() {
       </main>
       {drag && <DragLayer start={drag} titles={config.panes.slice(0, slots).map((p) => p.title)} onDone={endDrag} />}
 
-      {/* Asked after a panel is moved outside Custom view mode. Escape answers "No". */}
-      <AlertDialog open={unsavedOrder !== null}>
-        <AlertDialogContent onEscapeKeyDown={() => finishMove(false)}>
-          <AlertDialogHeader><AlertDialogTitle>Changes are unsaved</AlertDialogTitle><AlertDialogDescription className="text-base">Would you like to save changes? Yes keeps the panels in their new places. No puts them back where they were. To move several things around freely and save them as a named view, open Custom view.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => finishMove(false)}>No, put it back</AlertDialogCancel>
-            <AlertDialogAction className={buttonVariants({ variant: "secondary" })} onClick={() => { if (unsavedOrder) setEditing({ before: { ...config, panes: oldOrder(config, unsavedOrder) }, name: "", viewId: null }); setUnsavedOrder(null); }}>Open Custom view</AlertDialogAction>
-            <AlertDialogAction onClick={() => finishMove(true)}>Yes, save changes</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* In normal layout flow so native desktop site views resize above it instead of covering it.
+          No overlay or focus trap: users can keep working while the last-move timer runs. */}
+      {unsavedOrder && (
+        <section aria-label="Panel changes" className="shrink-0 border-t border-border bg-card px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p role="status" className="min-w-0 text-sm text-foreground"><b>Changes are unsaved.</b> Would you like to save changes? Leave this alone to keep the new arrangement.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => finishMove(false)}>Put it back</Button>
+              <Button size="sm" variant="secondary" onClick={() => { setEditing({ before: { ...config, panes: oldOrder(config, unsavedOrder) }, name: "", viewId: null }); setUnsavedOrder(null); }}>Open Custom view</Button>
+              <Button size="sm" onClick={() => finishMove(true)}>Yes, save changes</Button>
+            </div>
+          </div>
+        </section>
+      )}
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} onEditView={editView} />
     </div>

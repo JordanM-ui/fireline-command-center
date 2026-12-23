@@ -22,3 +22,5 @@
 - [x] Top bar groups spaced apart; setup wizard asks before replacing an older installed copy.
 - [x] Remove unused code, update tests, README and notes; verify in the browser.
 - [ ] Run make-installer.bat on Windows and confirm the wizard asks before replacing an older copy (cannot be built or run in this sandbox).
+
+- [x] Replace blocking move prompt with a small bottom notice; restart 45 seconds after each move, keep on timeout, and verify save/undo/Custom view actions.
