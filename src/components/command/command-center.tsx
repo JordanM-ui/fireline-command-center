@@ -13,23 +13,28 @@ import { DragLayer, type DragStart } from "./drag-layer";
 import { Pane } from "./pane";
 import { SettingsDialog } from "./settings-dialog";
 
-// Device-local settings: load after the page mounts, then save every change below.
+// Restore only panel positions, preserving site edits and any newly added panels.
+function oldOrder(c: DashboardConfig, order: string[]) {
+  return [...order.flatMap((id) => c.panes.filter((p) => p.id === id)), ...c.panes.filter((p) => !order.includes(p.id))];
+}
+
+// Device-local settings: pending moves stay on screen, but not in the saved setup.
 // If settings disappear, check STORAGE_KEY and storage errors before changing defaults.
-function useDashboardConfig() {
+function useDashboardConfig(unsavedOrder: string[] | null) {
   const [config, setConfigState] = useState<DashboardConfig | null>(null);
   useEffect(() => {
     let loaded: DashboardConfig | null = null;
     try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) loaded = parseConfig(JSON.parse(raw)); } catch { loaded = null; }
     setConfigState(loaded ?? defaultConfig());
   }, []);
-  const setConfig = useCallback((fn: (c: DashboardConfig) => DashboardConfig) => {
+  const setConfig = useCallback((fn: (c: DashboardConfig) => DashboardConfig, pendingOrder = unsavedOrder) => {
     setConfigState((c) => {
       if (!c) return c;
       const next = fn(c);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* storage full */ }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(pendingOrder ? { ...next, panes: oldOrder(next, pendingOrder) } : next)); } catch { /* storage full */ }
       return next;
     });
-  }, []);
+  }, [unsavedOrder]);
   return [config, setConfig] as const;
 }
 
@@ -95,20 +100,23 @@ const barBtn = "flex h-12 items-center gap-2 px-3.5 text-sm font-medium transiti
 const barIdle = "text-muted-foreground hover:bg-accent hover:text-foreground";
 
 export function CommandCenter() {
-  const [config, setConfig] = useDashboardConfig();
+  const [unsavedOrder, setUnsavedOrder] = useState<string[] | null>(null);
+  const [config, setConfig] = useDashboardConfig(unsavedOrder);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Custom view mode: panels are arranged on the dashboard itself. `before` is the setup that
   // Cancel returns to; `viewId` is set when an existing view is being changed.
   const [editing, setEditing] = useState<{ before: DashboardConfig; name: string; viewId: string | null } | null>(null);
   // Panel order (by ID) from before a move made outside Custom view mode; set while the app asks whether to keep it.
-  const [unsavedOrder, setUnsavedOrder] = useState<string[] | null>(null);
   // Restart after every move, not the clock tick or unrelated dashboard changes.
-  // Leaving the notice alone keeps the arrangement already saved on this computer.
+  // An unanswered notice discards only the pending moves, never unrelated settings.
   useEffect(() => {
     if (!unsavedOrder) return;
-    const timer = setTimeout(() => setUnsavedOrder(null), 45_000);
+    const timer = setTimeout(() => {
+      setConfig((c) => ({ ...c, panes: oldOrder(c, unsavedOrder) }), null);
+      setUnsavedOrder(null);
+    }, 45_000);
     return () => clearTimeout(timer);
-  }, [unsavedOrder]);
+  }, [unsavedOrder, setConfig]);
   const [kiosk, setKiosk] = useState(false);
   const [barShown, setBarShown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -152,13 +160,13 @@ export function CommandCenter() {
   // Every move goes through here. Outside Custom view mode the first move remembers the old order,
   // which shows the non-blocking notice below. A fresh array restarts its 45-second timer.
   const arrange = (fn: (c: DashboardConfig) => DashboardConfig) => {
-    if (!editing) setUnsavedOrder((order) => [...(order ?? config.panes.map((p) => p.id))]);
-    setConfig(fn);
+    const pendingOrder = editing ? null : [...(unsavedOrder ?? config.panes.map((p) => p.id))];
+    if (pendingOrder) setUnsavedOrder(pendingOrder);
+    setConfig(fn, pendingOrder);
   };
-  const oldOrder = (c: DashboardConfig, order: string[]) => order.flatMap((id) => c.panes.filter((p) => p.id === id));
   /** Answers the unsaved-move question: keep the new places, or put the panels back. */
   const finishMove = (keep: boolean) => {
-    if (!keep && unsavedOrder) setConfig((c) => ({ ...c, panes: oldOrder(c, unsavedOrder) }));
+    setConfig((c) => !keep && unsavedOrder ? { ...c, panes: oldOrder(c, unsavedOrder) } : c, null);
     setUnsavedOrder(null);
   };
 
@@ -182,7 +190,7 @@ export function CommandCenter() {
     setSettingsOpen(false);
     setUnsavedOrder(null);
     setEditing({ before: config, name: view.name, viewId: view.id });
-    setConfig((c) => applyView(c, view));
+    setConfig((c) => applyView(c, view), null);
   };
 
   const swap = (a: string, b: string) => arrange((c) => {
@@ -314,7 +322,7 @@ export function CommandCenter() {
                 <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => { setUnsavedOrder(null); setEditing({ before: config, name: "", viewId: null }); }}>Start customizing</AlertDialogAction></AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            {config.views.length > 0 && !editing && <label className="flex h-12 items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setUnsavedOrder(null); setConfig((c) => applyView(c, view)); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
+            {config.views.length > 0 && !editing && <label className="flex h-12 items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setUnsavedOrder(null); setConfig((c) => applyView(c, view), null); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
           </div>
           <div className={barGroup}>
             <button title={kiosk ? "Leave full screen" : "Fill the whole screen and tuck this bar away"} onClick={() => void toggleKiosk()} className={cn(barBtn, barIdle)}>{kiosk ? <Minimize className={ICON} /> : <Maximize className={ICON} />}{kiosk ? "Exit full screen" : "Full screen"}</button>
@@ -347,7 +355,7 @@ export function CommandCenter() {
       {unsavedOrder && (
         <section aria-label="Panel changes" className="shrink-0 border-t border-border bg-card px-4 py-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p role="status" className="min-w-0 text-sm text-foreground"><b>Changes are unsaved.</b> Would you like to save changes? Leave this alone to keep the new arrangement.</p>
+            <p role="status" className="min-w-0 text-sm text-foreground"><b>Changes are unsaved.</b> Would you like to save changes? Press Yes to keep them. Otherwise, the panels return to their previous positions 45 seconds after your last move.</p>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="ghost" onClick={() => finishMove(false)}>Put it back</Button>
               <Button size="sm" variant="secondary" onClick={() => { setEditing({ before: { ...config, panes: oldOrder(config, unsavedOrder) }, name: "", viewId: null }); setUnsavedOrder(null); }}>Open Custom view</Button>

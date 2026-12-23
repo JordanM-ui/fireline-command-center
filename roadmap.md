@@ -23,4 +23,6 @@
 - [x] Remove unused code, update tests, README and notes; verify in the browser.
 - [ ] Run make-installer.bat on Windows and confirm the wizard asks before replacing an older copy (cannot be built or run in this sandbox).
 
-- [x] Replace blocking move prompt with a small bottom notice; restart 45 seconds after each move, keep on timeout, and verify save/undo/Custom view actions.
+- [x] Replace blocking move prompt with a small bottom notice; restart 45 seconds after each move, discard unanswered moves on timeout, and verify save/undo/Custom view actions.
+
+- [x] Correct contradictory move notice: save only on Yes, restore unanswered moves after 45 seconds, and prevent pending moves from surviving reloads.

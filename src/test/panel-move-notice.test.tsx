@@ -18,24 +18,45 @@ vi.mock("react-resizable-panels", () => ({
 }));
 
 const move = () => fireEvent.click(screen.getAllByRole("button", { name: /^Move / })[0]!);
-const order = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").panes.map((p: { id: string }) => p.id);
+const savedOrder = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").panes.map((p: { id: string }) => p.id);
+const order = () => screen.getAllByRole("button", { name: /^Move / }).map((button) => button.textContent);
 const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
 beforeEach(() => { localStorage.clear(); localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultConfig())); vi.useFakeTimers(); render(<CommandCenter />); });
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear(); });
 
 describe("Non-blocking panel move notice", () => {
-  it("keeps the latest arrangement when the notice expires after 45 seconds", () => {
-    move(); const moved = order();
+  it("discards unanswered moves after 45 seconds without saving them", () => {
+    const original = order(), saved = savedOrder(); move();
+    expect(order()).not.toEqual(original);
+    expect(savedOrder()).toEqual(saved);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     tick(44_999); expect(screen.getByRole("region", { name: "Panel changes" })).toBeInTheDocument();
     tick(1); expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
-    expect(order()).toEqual(moved);
+    expect(order()).toEqual(original);
+    expect(savedOrder()).toEqual(saved);
   });
   it("restarts the full countdown after each further move", () => {
-    move(); tick(30_000); move(); tick(30_000);
+    const original = order(); move(); tick(30_000); move(); move(); tick(30_000);
+    expect(order()).not.toEqual(original);
     expect(screen.getByRole("region", { name: "Panel changes" })).toBeInTheDocument();
     tick(15_000); expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
+    expect(order()).toEqual(original);
+  });
+  it("reloading before confirmation restores the saved positions", () => {
+    const original = order(); move();
+    expect(order()).not.toEqual(original);
+    cleanup(); render(<CommandCenter />);
+    expect(order()).toEqual(original);
+  });
+  it("unrelated settings changes cannot save pending moves", () => {
+    const original = order(), saved = savedOrder(); move();
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    expect(savedOrder()).toEqual(saved);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").layout).toBe("columns");
+    tick(45_000);
+    expect(order()).toEqual(original);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").layout).toBe("columns");
   });
   it("Put it back restores the order from before the first move", () => {
     const original = order(); move(); move(); move();
@@ -45,8 +66,11 @@ describe("Non-blocking panel move notice", () => {
     expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
   });
   it("Yes keeps the move and dismisses the notice immediately", () => {
-    move(); const moved = order();
+    const saved = savedOrder(); move(); const moved = order();
+    expect(savedOrder()).toEqual(saved);
     fireEvent.click(screen.getByRole("button", { name: "Yes, save changes" }));
+    expect(savedOrder()).not.toEqual(saved);
+    tick(45_000);
     expect(order()).toEqual(moved);
     expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
   });
