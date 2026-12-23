@@ -14,6 +14,8 @@ export interface PaneConfig {
   cropOn: boolean;
   cropPx: number;
   collapsed: boolean;
+  /** Desktop app only: the page this panel was last on, so it reopens there. "" = use the start address. */
+  lastUrl: string;
 }
 
 export type LayoutId = "command" | "quad" | "columns" | "focus";
@@ -41,11 +43,25 @@ export interface DashboardConfig {
 // Visible panel counts. Keep these in sync with the grids in command-center.tsx.
 export const LAYOUT_SLOTS: Record<LayoutId, number> = { command: 3, quad: 4, columns: 3, focus: 99 };
 
+// Names of the built-in example screens (all sample data).
 export const DEMO_LABELS: Record<DemoModule, string> = {
-  cad: "CAD Dispatch Feed (Demo)",
-  roster: "Staffing & Roster (Demo)",
-  analytics: "EMS & Incident Analytics (Demo)",
+  cad: "Dispatch Calls",
+  roster: "Staffing & Roster",
+  analytics: "Incident Charts",
 };
+
+// Plain names for the top-bar view buttons and for where each panel sits in that view.
+export const LAYOUT_LABELS: Record<LayoutId, string> = { command: "Split", quad: "Grid", columns: "Columns", focus: "Single" };
+const SLOT_NAMES: Record<Exclude<LayoutId, "focus">, string[]> = {
+  command: ["Left", "Top right", "Bottom right"],
+  quad: ["Top left", "Top right", "Bottom left", "Bottom right"],
+  columns: ["Left", "Middle", "Right"],
+};
+/** Where panel number `index` sits on screen, or null when this view has no room for it. */
+export function slotName(layout: LayoutId, index: number): string | null {
+  if (layout === "focus") return `Tab ${index + 1}`;
+  return SLOT_NAMES[layout][index] ?? null;
+}
 
 export function newId(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -54,13 +70,14 @@ export function newId(): string {
 export function makePane(partial: Partial<PaneConfig> = {}): PaneConfig {
   return {
     id: newId(),
-    title: "Unassigned Panel",
+    title: "Empty panel",
     source: { kind: "empty" },
     zoom: 100,
     refreshSec: 0,
     cropOn: false,
     cropPx: 48,
     collapsed: false,
+    lastUrl: "",
     ...partial,
   };
 }
@@ -149,7 +166,35 @@ export function normalizeUrl(input: string): string {
 /** The panel settings a saved application applies when it is shown in a panel. */
 // Keep preset-to-panel changes here so Settings and the Source picker behave alike.
 export function presetPatch(p: AppPreset): Partial<PaneConfig> {
-  return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, cropPx: p.cropPx, cropOn: p.cropPx > 0 };
+  return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, cropPx: p.cropPx, cropOn: p.cropPx > 0, lastUrl: "" };
+}
+
+/** Every panel change goes through here: choosing something new to show forgets the old "last page". */
+export function applyPanePatch(pane: PaneConfig, patch: Partial<PaneConfig>): PaneConfig {
+  return { ...pane, ...patch, ...(patch.source && patch.lastUrl === undefined ? { lastUrl: "" } : {}) };
+}
+
+// A panel outside the current view is revealed: the fourth uses Grid; later ones use Single.
+function reveal(c: DashboardConfig, panes: PaneConfig[], index: number): DashboardConfig {
+  let layout = c.layout;
+  if (index >= LAYOUT_SLOTS[layout]) layout = index < LAYOUT_SLOTS.quad ? "quad" : "focus";
+  return { ...c, panes, layout, focusIndex: layout === "focus" ? index : c.focusIndex };
+}
+
+/** Adds an empty panel at the end and switches view if needed so the new panel is on screen. */
+export function addPane(c: DashboardConfig): DashboardConfig {
+  const panes = [...c.panes, makePane({ title: `Panel ${c.panes.length + 1}` })];
+  return reveal(c, panes, panes.length - 1);
+}
+
+/** Drag and drop: lifts the panel out of position `from` and drops it at `to`; the ones in between shift over. */
+export function movePane(c: DashboardConfig, from: number, to: number): DashboardConfig {
+  if (from === to || !c.panes[from] || !c.panes[to]) return c;
+  const panes = [...c.panes];
+  const [moved] = panes.splice(from, 1);
+  if (!moved) return c;
+  panes.splice(to, 0, moved);
+  return { ...c, panes };
 }
 
 /**
@@ -168,10 +213,7 @@ export function assignPreset(c: DashboardConfig, presetId: string, target: strin
   } else {
     index = c.panes.findIndex((p) => p.id === target);
     if (index < 0) return c;
-    panes = c.panes.map((p) => (p.id === target ? { ...p, ...patch } : p));
+    panes = c.panes.map((p) => (p.id === target ? applyPanePatch(p, patch) : p));
   }
-  let layout = c.layout;
-  // Reveal a target outside the current grid: fourth panel uses Quad; later panels use Focus.
-  if (index >= LAYOUT_SLOTS[layout]) layout = index < LAYOUT_SLOTS.quad ? "quad" : "focus";
-  return { ...c, panes, layout, focusIndex: layout === "focus" ? index : c.focusIndex };
+  return reveal(c, panes, index);
 }

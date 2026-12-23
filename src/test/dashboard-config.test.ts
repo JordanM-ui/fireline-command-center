@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assignPreset, defaultConfig, normalizeUrl } from "@/lib/dashboard-config";
+import { addPane, applyPanePatch, assignPreset, defaultConfig, movePane, normalizeUrl } from "@/lib/dashboard-config";
 
 describe("normalizeUrl", () => {
   it("pulls the address out of a pasted iframe embed snippet", () => {
@@ -37,5 +37,39 @@ describe("assignPreset", () => {
     expect(fifth.panes).toHaveLength(5);
     expect(fifth.layout).toBe("focus");
     expect(fifth.focusIndex).toBe(4);
+  });
+});
+
+describe("arranging panels", () => {
+  it("dragging a panel drops it in the new place and the ones in between shift over", () => {
+    const c = defaultConfig();
+    const [a, b, d, e] = c.panes.map((p) => p.id);
+    expect(movePane(c, 0, 2).panes.map((p) => p.id)).toEqual([b, d, a, e]);
+    expect(movePane(c, 2, 0).panes.map((p) => p.id)).toEqual([d, a, b, e]);
+    expect(movePane(c, 1, 1)).toBe(c);
+  });
+
+  it("a newly added panel is put where it can be seen", () => {
+    const three = { ...defaultConfig(), panes: defaultConfig().panes.slice(0, 3) };
+    const four = addPane(three);
+    expect(four.panes).toHaveLength(4);
+    expect(four.layout).toBe("quad");
+    const five = addPane(four);
+    expect(five.layout).toBe("focus");
+    expect(five.focusIndex).toBe(4);
+  });
+});
+
+describe("remembering the last page", () => {
+  const pane = { ...defaultConfig().panes[0]!, source: { kind: "url" as const, url: "https://a.example/" }, lastUrl: "https://a.example/reports" };
+
+  it("keeps the last page when other settings change", () => {
+    expect(applyPanePatch(pane, { zoom: 110 }).lastUrl).toBe("https://a.example/reports");
+  });
+
+  it("forgets the last page when the panel is given something else to show", () => {
+    expect(applyPanePatch(pane, { source: { kind: "url", url: "https://b.example/" } }).lastUrl).toBe("");
+    const c = { ...defaultConfig(), panes: [pane], presets: [{ id: "w", name: "Windy", url: "https://embed.windy.com/", zoom: 100, refreshSec: 0, cropPx: 0 }] };
+    expect(assignPreset(c, "w", pane.id).panes[0]?.lastUrl).toBe("");
   });
 });

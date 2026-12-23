@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Columns3, Grid2x2, Maximize, Minimize, PanelsLeftRight, Pencil, Plus, Settings, Square, Zap } from "lucide-react";
+import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Columns3, Grid2x2, Maximize, Minimize, PanelsLeftRight, Settings, Square } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
+import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { activeShift, defaultConfig, demoPanes, LAYOUT_SLOTS, makePane, newId, parseConfig, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
+import { activeShift, applyPanePatch, defaultConfig, LAYOUT_LABELS, LAYOUT_SLOTS, movePane, newId, parseConfig, slotName, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
+import { getDesktop } from "@/lib/desktop-bridge";
+import { DragLayer, type DragStart } from "./drag-layer";
 import { Pane } from "./pane";
 import { SettingsDialog } from "./settings-dialog";
 
@@ -34,11 +36,27 @@ function useClock() {
   return now;
 }
 
-const LAYOUTS: { id: LayoutId; label: string; icon: ReactNode }[] = [
-  { id: "command", label: "3-Pane Command Split", icon: <PanelsLeftRight className="h-4 w-4" /> },
-  { id: "quad", label: "2x2 Quad Grid", icon: <Grid2x2 className="h-4 w-4" /> },
-  { id: "columns", label: "3-Column Split", icon: <Columns3 className="h-4 w-4" /> },
-  { id: "focus", label: "Focus Mode", icon: <Square className="h-4 w-4" /> },
+// Desktop app only: true while a menu, pop-up or the Settings window is open. Site views are
+// drawn on top of the page, so they must step aside or they would cover the menu.
+function useOverlayOpen(enabled: boolean) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const check = () => setOpen(Boolean(document.querySelector('[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper]')));
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true });
+    check();
+    return () => observer.disconnect();
+  }, [enabled]);
+  return open;
+}
+
+const ICON = "h-5 w-5 shrink-0";
+const LAYOUTS: { id: LayoutId; hint: string; icon: ReactNode }[] = [
+  { id: "command", hint: "One large panel on the left, two stacked on the right", icon: <PanelsLeftRight className={ICON} /> },
+  { id: "quad", hint: "Four panels in a grid", icon: <Grid2x2 className={ICON} /> },
+  { id: "columns", hint: "Three panels side by side", icon: <Columns3 className={ICON} /> },
+  { id: "focus", hint: "One panel at a time, with tabs to switch", icon: <Square className={ICON} /> },
 ];
 
 // The clock ticks every second. It lives in its own small component so that tick redraws
@@ -48,13 +66,13 @@ function HeaderClock({ shift }: { shift: DashboardConfig["shift"] }) {
   const now = useClock();
   const hhmmss = (d: Date | null, utc = false) => !d ? "--:--:--" : [utc ? d.getUTCHours() : d.getHours(), utc ? d.getUTCMinutes() : d.getMinutes(), utc ? d.getUTCSeconds() : d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
   return (
-    <div className="flex items-center gap-4 font-mono">
-      <span className="text-2xl font-bold tabular-nums leading-none tracking-wider">{hhmmss(now)}</span>
+    <div className="flex shrink-0 items-center gap-4 font-mono">
+      <span className="text-3xl font-bold tabular-nums leading-none tracking-wider">{hhmmss(now)}</span>
       <span className="hidden flex-col leading-tight sm:flex">
-        <span className="text-[10px] text-muted-foreground">ZULU</span>
-        <span className="text-xs tabular-nums">{hhmmss(now, true)}Z</span>
+        <span className="text-xs text-muted-foreground">ZULU</span>
+        <span className="text-sm tabular-nums">{hhmmss(now, true)}Z</span>
       </span>
-      <span className="rounded-sm border border-primary/50 bg-primary/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-primary">{now ? activeShift(now, shift) : "—"}-Shift</span>
+      <span className="rounded-sm border border-primary/50 bg-primary/15 px-2.5 py-1 text-sm font-bold uppercase tracking-wider text-primary">{now ? activeShift(now, shift) : "—"}-Shift</span>
     </div>
   );
 }
@@ -67,12 +85,19 @@ function Handle({ vertical }: { vertical?: boolean }) {
   );
 }
 
+// One labeled button in the top bar. Buttons sit in a row with faint divider lines between them.
+const barBtn = "flex h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors";
+const barIdle = "text-muted-foreground hover:bg-accent hover:text-foreground";
+
 export function CommandCenter() {
   const [config, setConfig] = useDashboardConfig();
-  const [editMode, setEditMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [kiosk, setKiosk] = useState(false);
+  const [barShown, setBarShown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [drag, setDrag] = useState<DragStart | null>(null);
+  const desktop = getDesktop();
+  const overlayOpen = useOverlayOpen(Boolean(desktop));
 
   useEffect(() => {
     const onFs = () => { if (!document.fullscreenElement) setKiosk(false); };
@@ -80,15 +105,29 @@ export function CommandCenter() {
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
-  if (!config) return <div className="flex h-screen items-center justify-center bg-background font-mono text-xs uppercase tracking-widest text-muted-foreground">Initializing command center…</div>;
+  // Desktop app: tuck the site views away while something needs to appear in front of them.
+  const viewsHidden = overlayOpen || drag !== null;
+  useEffect(() => { desktop?.hideAll(viewsHidden); }, [desktop, viewsHidden]);
+
+  // Desktop app: close site views for panels that are no longer on screen (frees memory).
+  const layout = config?.layout;
+  const shownIds = !config ? "" : config.panes
+    .filter((p, i) => p.source.kind === "url" && (config.layout === "focus" || i < LAYOUT_SLOTS[config.layout]))
+    .map((p) => p.id).join(",");
+  useEffect(() => { if (layout) desktop?.keep(shownIds ? shownIds.split(",") : []); }, [desktop, layout, shownIds]);
+
+  if (!config) return <div className="flex h-screen items-center justify-center bg-background text-base text-muted-foreground">Getting things ready…</div>;
 
   const toggleKiosk = async () => {
-    if (!kiosk) { setKiosk(true); try { await document.documentElement.requestFullscreen(); } catch { /* not allowed in frame */ } }
-    else { setKiosk(false); if (document.fullscreenElement) await document.exitFullscreen(); }
+    if (!kiosk) {
+      setKiosk(true); setBarShown(false);
+      try { await document.documentElement.requestFullscreen(); } catch { /* not allowed in frame */ }
+      toast("Full screen is on", { description: "Move the mouse to the very top of the screen to bring this bar back." });
+    } else { setKiosk(false); if (document.fullscreenElement) await document.exitFullscreen(); }
   };
 
   // Change one panel by its stable ID; swapping below changes position, not its content.
-  const updatePane = (id: string, patch: Partial<PaneConfig>) => setConfig((c) => ({ ...c, panes: c.panes.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  const updatePane = (id: string, patch: Partial<PaneConfig>) => setConfig((c) => ({ ...c, panes: c.panes.map((p) => (p.id === id ? applyPanePatch(p, patch) : p)) }));
   const swap = (a: string, b: string) => setConfig((c) => {
     const panes = [...c.panes];
     const i = panes.findIndex((p) => p.id === a), j = panes.findIndex((p) => p.id === b);
@@ -98,24 +137,42 @@ export function CommandCenter() {
     return { ...c, panes };
   });
   // Divider sizes are stored per grid group. Renaming group IDs loses those saved sizes.
-  const saveSizes = (groupId: string) => (layout: Record<string, number>) => setConfig((c) => ({ ...c, sizes: { ...c.sizes, [groupId]: layout } }));
+  const saveSizes = (groupId: string) => (sizes: Record<string, number>) => setConfig((c) => ({ ...c, sizes: { ...c.sizes, [groupId]: sizes } }));
 
   const slots = Math.min(LAYOUT_SLOTS[config.layout], config.panes.length);
-  const renderPane = (index: number) => {
+  const canDrag = config.layout !== "focus" && slots > 1;
+  const startDrag = (index: number) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    setDrag({ index, x: event.clientX, y: event.clientY });
+  };
+  const endDrag = (to: number | null) => {
+    const from = drag?.index;
+    setDrag(null);
+    if (from === undefined || to === null || to === from) return;
+    const name = config.panes[from]?.title ?? "Panel";
+    setConfig((c) => movePane(c, from, to));
+    toast.success(`${name} moved to ${(slotName(config.layout, to) ?? "its new place").toLowerCase()}`);
+  };
+
+  const renderPane = (index: number, visible = true) => {
     const pane = config.panes[index];
-    if (!pane) return <div className="flex h-full items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground">Empty slot</div>;
+    if (!pane) return <div className="flex h-full items-center justify-center rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">Empty space. Open Settings and press “Add a panel” to fill it.</div>;
     return (
-      <Pane
-        key={pane.id}
-        pane={pane}
-        presets={config.presets}
-        editMode={editMode}
-        swapTargets={config.panes.filter((p) => p.id !== pane.id).map((p) => ({ id: p.id, title: p.title }))}
-        onChange={(patch) => updatePane(pane.id, patch)}
-        onSwap={(other) => swap(pane.id, other)}
-        onSavePreset={(name, url) => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name, url, zoom: 100, refreshSec: 0, cropPx: 48 }] }))}
-        {...(config.panes.length > 1 ? { onRemove: () => setConfig((c) => ({ ...c, panes: c.panes.filter((p) => p.id !== pane.id), focusIndex: 0 })) } : {})}
-      />
+      <div data-pane-slot={index} className="h-full">
+        <Pane
+          key={pane.id}
+          pane={pane}
+          presets={config.presets}
+          visible={visible}
+          swapTargets={config.panes.filter((p) => p.id !== pane.id).map((p) => ({ id: p.id, title: p.title }))}
+          onChange={(patch) => updatePane(pane.id, patch)}
+          onSwap={(other) => swap(pane.id, other)}
+          onSavePreset={(name, url) => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name, url, zoom: 100, refreshSec: 0, cropPx: 48 }] }))}
+          {...(canDrag ? { onDragStart: startDrag(index) } : {})}
+          {...(config.panes.length > 1 ? { onRemove: () => setConfig((c) => ({ ...c, panes: c.panes.filter((p) => p.id !== pane.id), focusIndex: 0 })) } : {})}
+        />
+      </div>
     );
   };
   const grp = (id: string, orientation: "horizontal" | "vertical", children: ReactNode) => (
@@ -154,62 +211,54 @@ export function CommandCenter() {
       <div className="flex h-full flex-col gap-1.5">
         <div className="flex shrink-0 gap-1 overflow-x-auto">
           {config.panes.map((p, i) => (
-            <button key={p.id} onClick={() => setConfig((c) => ({ ...c, focusIndex: i }))} className={cn("flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider", i === fi ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
-              <span className="text-[10px] opacity-60">{i + 1}</span>{p.title}
+            <button key={p.id} onClick={() => setConfig((c) => ({ ...c, focusIndex: i }))} className={cn("flex shrink-0 items-center gap-2 rounded-sm border px-3 py-1.5 text-sm font-medium", i === fi ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+              <span className="font-mono text-xs opacity-60">{i + 1}</span>{p.title}
             </button>
           ))}
         </div>
-        {/* Keep all panes mounted so feeds keep running; show only the focused one */}
+        {/* Keep all panes mounted so feeds keep running; show only the chosen one */}
         <div className="relative min-h-0 flex-1">
-          {config.panes.map((p, i) => <div key={p.id} className={cn("absolute inset-0", i !== fi && "invisible")}>{renderPane(i)}</div>)}
+          {config.panes.map((p, i) => <div key={p.id} className={cn("absolute inset-0", i !== fi && "invisible")}>{renderPane(i, i === fi)}</div>)}
         </div>
       </div>
     );
   }
 
-  const hidden = config.panes.length - slots;
+  const barHidden = kiosk && !barShown;
 
   return (
-    <div className="group/app flex h-screen flex-col overflow-hidden bg-background">
-      <Toaster theme="dark" position="bottom-right" />
-      {kiosk && <div className="peer fixed inset-x-0 top-0 z-40 h-2" />}
-      <header className={cn("z-50 grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-card px-3", kiosk && "fixed inset-x-0 top-0 -translate-y-full shadow-lg transition-transform duration-200 hover:translate-y-0 peer-hover:translate-y-0")}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-destructive font-mono text-[11px] font-bold text-destructive-foreground">FD</div>
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <Toaster theme="dark" position="top-center" offset={8} />
+      {/* Full screen: the bar is tucked away; touching the top edge of the screen brings it back. */}
+      {barHidden && <div className="fixed inset-x-0 top-0 z-40 h-2" onMouseEnter={() => setBarShown(true)} />}
+      <header onMouseLeave={() => { if (kiosk) setBarShown(false); }} className={cn("z-30 flex min-h-16 shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-border bg-card px-4 py-2", barHidden && "hidden")}>
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-destructive font-mono text-sm font-bold text-destructive-foreground">FD</div>
           {editingTitle ? (
-            <input autoFocus value={config.deptTitle} onChange={(e) => setConfig((c) => ({ ...c, deptTitle: e.target.value }))} onBlur={() => setEditingTitle(false)} onKeyDown={(e) => e.key === "Enter" && setEditingTitle(false)} className="h-7 min-w-0 rounded-sm border border-input bg-background px-2 text-sm font-semibold outline-hidden" />
+            <input autoFocus aria-label="Dashboard name" value={config.deptTitle} onChange={(e) => setConfig((c) => ({ ...c, deptTitle: e.target.value }))} onBlur={() => setEditingTitle(false)} onKeyDown={(e) => e.key === "Enter" && setEditingTitle(false)} className="h-10 min-w-0 flex-1 rounded-sm border border-input bg-background px-2 text-lg font-semibold outline-hidden" />
           ) : (
-            <button onClick={() => setEditingTitle(true)} title="Click to rename" className="min-w-0 truncate text-sm font-semibold tracking-wide hover:text-primary">{config.deptTitle}</button>
+            <button onClick={() => setEditingTitle(true)} title="Click to change this name" className="min-w-0 truncate text-lg font-semibold tracking-wide hover:text-primary">{config.deptTitle}</button>
           )}
-          <span className="hidden shrink-0 items-center gap-1.5 rounded-sm border border-status-ok/40 bg-status-ok/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-status-ok md:flex">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-status-ok" />Systems Nominal
-          </span>
         </div>
 
         <HeaderClock shift={config.shift} />
 
-        <div className="flex items-center justify-end gap-1">
-          <div className="flex rounded-sm border border-border p-0.5">
+        <nav aria-label="Dashboard controls" className="flex flex-1 basis-auto justify-end">
+          <div className="flex flex-wrap items-center divide-x divide-border/80 overflow-hidden rounded-md border border-border/80">
+            <span className="hidden h-12 items-center px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:flex">View</span>
             {LAYOUTS.map((l) => (
-              <button key={l.id} title={l.label} onClick={() => setConfig((c) => ({ ...c, layout: l.id }))} className={cn("flex h-7 w-8 items-center justify-center rounded-sm", config.layout === l.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>{l.icon}</button>
+              <button key={l.id} title={l.hint} aria-pressed={config.layout === l.id} onClick={() => setConfig((c) => ({ ...c, layout: l.id }))} className={cn(barBtn, config.layout === l.id ? "bg-primary text-primary-foreground" : barIdle)}>{l.icon}{LAYOUT_LABELS[l.id]}</button>
             ))}
+            <button title={kiosk ? "Leave full screen" : "Fill the whole screen and tuck this bar away"} onClick={() => void toggleKiosk()} className={cn(barBtn, barIdle)}>{kiosk ? <Minimize className={ICON} /> : <Maximize className={ICON} />}{kiosk ? "Exit full screen" : "Full screen"}</button>
+            <button title="Add or arrange panels, manage saved sites, and more" onClick={() => setSettingsOpen(true)} className={cn(barBtn, barIdle)}><Settings className={ICON} />Settings</button>
           </div>
-          <Button size="sm" variant={editMode ? "default" : "ghost"} className="h-8 gap-1.5 px-2 text-xs" onClick={() => setEditMode((e) => !e)}><Pencil className="h-3.5 w-3.5" /><span className="hidden lg:inline">{editMode ? "Done" : "Edit Layout"}</span></Button>
-          {editMode && <Button size="sm" variant="secondary" className="h-8 gap-1 px-2 text-xs" onClick={() => setConfig((c) => ({ ...c, panes: [...c.panes, makePane({ title: `Panel ${c.panes.length + 1}` })] }))}><Plus className="h-3.5 w-3.5" />Panel</Button>}
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Load Fire/EMS demo presets" onClick={() => setConfig((c) => ({ ...c, layout: "command", panes: demoPanes(), sizes: {} }))}><Zap className="h-4 w-4" /></Button>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title={kiosk ? "Exit kiosk" : "Kiosk fullscreen"} onClick={() => void toggleKiosk()}>{kiosk ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}</Button>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Settings / URL Manager" onClick={() => setSettingsOpen(true)}><Settings className="h-4 w-4" /></Button>
-        </div>
+        </nav>
       </header>
 
-      {editMode && (
-        <div className="flex shrink-0 items-center gap-3 border-b border-primary/40 bg-primary/10 px-3 py-1 text-xs text-primary">
-          <Pencil className="h-3 w-3" />Edit mode: rename panels, use “Swap position…” to move them around, drag the dividers to resize. To change what a panel shows, use its Source button.
-          {hidden > 0 && <span className="text-muted-foreground">{hidden} panel(s) not shown in this layout — swap their position or use Focus Mode.</span>}
-        </div>
-      )}
-
-      <main className="min-h-0 flex-1 p-1.5" key={config.layout}>{grid}</main>
+      <main className="min-h-0 flex-1 p-1.5" key={config.layout}>
+        <div className={cn("h-full transition-opacity duration-150", drag && "opacity-0")}>{grid}</div>
+      </main>
+      {drag && <DragLayer start={drag} titles={config.panes.slice(0, slots).map((p) => p.title)} onDone={endDrag} />}
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} />
     </div>

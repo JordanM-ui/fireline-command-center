@@ -32,7 +32,7 @@ This is a source-code launcher, not a standalone `.exe`. First-time setup needs 
 ### Windows: make a setup wizard for staff (recommended)
 
 1. On the setup computer (Node.js LTS installed), double-click **make-installer.bat**. When it finishes it opens `.output/installer`.
-2. Give staff the single file **Command-Center-Setup-1.0.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
+2. Give staff the single file **Command-Center-Setup-1.1.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
 3. The wizard asks who to install for and which folder to use, then adds a Desktop and Start menu shortcut and offers to launch the app.
 4. To pin it to the taskbar: start the app, right-click its taskbar icon, choose **Pin to taskbar**. Windows does not let installers do this for you.
 5. To remove it: **Settings → Apps → Installed apps → Command Center → Uninstall**, or run **Uninstall Command Center.exe** in the install folder. Saved dashboards are kept unless you delete them yourself.
