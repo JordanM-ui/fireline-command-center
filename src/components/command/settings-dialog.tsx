@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, Lightbulb, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Download, Lightbulb, PackageMinus, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,6 +8,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { addPane, applyPanePatch, assignPreset, applyView, captureView, defaultConfig, DEMO_LABELS, importView, isValidUrl, LAYOUT_LABELS, LAYOUT_SLOTS, newId, normalizeUrl, parseConfig, parseView, slotName, restoreExampleSites, type AppPreset, type DashboardConfig, type DemoModule, type PaneConfig, type CustomView } from "@/lib/dashboard-config";
+
+import { getDesktop, type UninstallInfo } from "@/lib/desktop-bridge";
 
 interface Props {
   open: boolean;
@@ -73,6 +75,27 @@ export function SettingsDialog({ open, onOpenChange, customize, config: savedCon
   const [editId, setEditId] = useState<string | null>(null);
   const [backupPreview, setBackupPreview] = useState<DashboardConfig | null>(null);
   const [tab, setTab] = useState("panels");
+  const [uninstallInfo, setUninstallInfo] = useState<UninstallInfo | null>(null);
+  const [uninstallBusy, setUninstallBusy] = useState(false);
+  // Ask the desktop shell about the running copy; browser previews cannot uninstall software.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const desktop = getDesktop();
+    setUninstallInfo(null);
+    if (desktop?.uninstallInfo) void desktop.uninstallInfo().then((info) => { if (active) setUninstallInfo(info); }).catch(() => {});
+    return () => { active = false; };
+  }, [open]);
+  const uninstall = async () => {
+    const desktop = getDesktop();
+    if (!desktop?.uninstall || uninstallBusy) return;
+    setUninstallBusy(true);
+    try {
+      const result = await desktop.uninstall();
+      if (result.status === "error" || result.status === "unavailable") toast.error(result.message);
+    } catch { toast.error("Could not open the uninstall wizard. Use Windows Settings → Apps to uninstall Command Center."); }
+    finally { setUninstallBusy(false); }
+  };
   const viewFileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open && customize) { setDraft(structuredClone(savedConfig)); setViewName(""); setEditId(null); setTab("panels"); }
@@ -323,6 +346,12 @@ export function SettingsDialog({ open, onOpenChange, customize, config: savedCon
             />
           </div>
           <p className="text-xs text-muted-foreground">A full backup copies ALL settings: your current panels, saved sites, every custom view, divider sizes, dashboard name and shift schedule. Restoring it replaces your entire setup. To share just ONE specific view instead, use Export this view in the Custom views tab. Neither file contains passwords or sign-in cookies. Web addresses may contain private access codes; review them before sharing.</p>
+        </section>
+        <section className="mt-6 space-y-3 border-t border-border pt-4" aria-label="Uninstall app">
+          <h3 className={lbl}>Uninstall app</h3>
+          <p className="text-sm text-muted-foreground">Remove the installed copy of Command Center you are currently using. This is different from Reset data: your saved settings, views and website sign-ins are kept.</p>
+          <Button size="sm" variant="destructive" disabled={!uninstallInfo?.available || uninstallBusy} onClick={() => void uninstall()}><PackageMinus className="mr-1.5 h-4 w-4" />{uninstallBusy ? "Opening uninstall wizard…" : "Uninstall Command Center"}</Button>
+          <p className="text-xs text-muted-foreground">{uninstallInfo?.available ? `Version ${uninstallInfo.version}. You will be asked to confirm before the Windows uninstall wizard opens and this app closes.` : uninstallInfo?.reason ?? "Available in the Windows app installed with the setup wizard, not in a browser preview."}</p>
         </section>
           </TabsContent>
         </Tabs>

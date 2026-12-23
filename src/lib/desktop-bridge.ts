@@ -20,7 +20,16 @@ export interface PanelViewEvent {
   error?: string;
 }
 
+export interface UninstallInfo {
+  available: boolean;
+  version: string;
+  reason: string;
+}
+
 export interface DesktopBridge {
+  /** Opens only this installed copy's wizard, after native confirmation. */
+  uninstallInfo(): Promise<UninstallInfo>;
+  uninstall(): Promise<{ status: "started" | "cancelled" | "unavailable" | "error"; message: string }>;
   sync(id: string, state: PanelViewState): void;
   hide(id: string): void;
   command(id: string, name: "reload" | "back" | "home" | "status"): void;

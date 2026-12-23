@@ -35,7 +35,7 @@ This is a source-code launcher, not a standalone `.exe`. First-time setup needs 
 2. Give staff the single file **Command-Center-Setup-1.1.0.exe**. It contains everything; their PC needs no Node.js and no further downloads.
 3. The wizard asks who to install for and which folder to use, then adds a Desktop and Start menu shortcut and offers to launch the app.
 4. To pin it to the taskbar: start the app, right-click its taskbar icon, choose **Pin to taskbar**. Windows does not let installers do this for you.
-5. To remove it: **Settings → Apps → Installed apps → Command Center → Uninstall**, or run **Uninstall Command Center.exe** in the install folder. Saved dashboards are kept unless you delete them yourself.
+5. To remove the copy you are using, open **Command Center Settings → Backup & reset → Uninstall Command Center**. Confirm to open its Windows uninstall wizard; the app then closes. This is available only for setup-wizard installations, not portable copies or the browser. You can also use **Windows Settings → Apps → Installed apps → Command Center → Uninstall**, or run **Uninstall Command Center.exe** in the install folder. Saved dashboards are kept unless you delete them yourself.
 
 The installer is unsigned, so Windows SmartScreen may show "Windows protected your PC" (More info → Run anyway). Wizard options live in `electron/installer.json`.
 

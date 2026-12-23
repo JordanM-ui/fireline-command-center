@@ -13,3 +13,6 @@
 - [x] Remove crop everywhere, simplify panel emptying and reset, clarify example-site feedback.
 - [x] Named custom views with top-bar editor, Settings tabs, safe single-view sharing and full backups.
 - [x] Clean obsolete code, add maintenance comments, and verify new behavior with tests and browser checks.
+
+- [x] Add a confirmed uninstall button for the running Windows installation; keep settings and explain unsupported copies.
+- [ ] Confirm the new in-app uninstall button opens the current copy’s wizard on the user’s Windows PC (not available in this sandbox).

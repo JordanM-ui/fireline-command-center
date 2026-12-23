@@ -42,3 +42,5 @@ use the editor.
 - Native views paint above the page, so they are hidden while any Radix dialog/popover is open or a panel is being dragged (`hideAll`), and a view is hidden in a layout-effect cleanup so a moving pane is re-shown by its new mount.
 - Every pane change goes through `applyPanePatch` (a new source clears `lastUrl`); reordering uses `movePane`, adding uses `addPane`, so drag-and-drop, Settings and the pane menu agree.
 - Pane header controls collapse by container width (`@container`), not viewport width, since panes vary in size.
+
+- Installation IPC is dashboard-main-frame-only; uninstall launches only the fixed NSIS uninstaller beside the running executable after native confirmation, so a panel site cannot choose or launch arbitrary programs.

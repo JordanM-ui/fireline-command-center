@@ -13,7 +13,7 @@
 // sign-ins, site keys, cookies and sites that refuse to be embedded all behave normally.
 // This works the same for every site; nothing here is specific to one website.
 // The dashboard page tells this file where each box is through preload.cjs ("panel:*" messages).
-const { app, BrowserWindow, WebContentsView, dialog, ipcMain, net, session } = require("electron");
+const { app, BrowserWindow, WebContentsView, dialog, ipcMain, net, session, shell } = require("electron");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
@@ -191,6 +191,21 @@ function fromDashboard(event) {
   try { return new URL(event.senderFrame.url).origin === APP_ORIGIN; } catch { return false; }
 }
 const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 64;
+
+// Installation controls are restricted to the dashboard's main frame, just like panel controls.
+const { createUninstaller } = require("./uninstall.cjs");
+const uninstaller = createUninstaller({ app, platform: process.platform, execPath: process.execPath, dialog, openPath: (file) => shell.openPath(file) });
+ipcMain.handle("app:uninstall-info", (event) => {
+  if (!fromDashboard(event)) throw new Error("Not allowed");
+  return uninstaller.info();
+});
+let uninstallBusy = false;
+ipcMain.handle("app:uninstall", async (event) => {
+  if (!fromDashboard(event)) throw new Error("Not allowed");
+  if (uninstallBusy) return { status: "cancelled", message: "" };
+  uninstallBusy = true;
+  try { return await uninstaller.run(win); } finally { uninstallBusy = false; }
+});
 
 ipcMain.on("panel:sync", (event, id, state) => {
   if (!fromDashboard(event) || !validId(id) || !state || !isWeb(state.url)) return;
