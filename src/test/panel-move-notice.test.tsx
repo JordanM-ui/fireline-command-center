@@ -26,31 +26,34 @@ beforeEach(() => { localStorage.clear(); localStorage.setItem(STORAGE_KEY, JSON.
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear(); });
 
 describe("Non-blocking panel move notice", () => {
-  it("discards unanswered moves after 45 seconds without saving them", () => {
+  it("hides the reminder after 45 seconds without undoing or saving moves", () => {
     const original = order(), saved = savedOrder(); move();
     expect(order()).not.toEqual(original);
     expect(savedOrder()).toEqual(saved);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     tick(44_999); expect(screen.getByRole("region", { name: "Panel changes" })).toBeInTheDocument();
+    const moved = order();
     tick(1); expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
-    expect(order()).toEqual(original);
+    expect(order()).toEqual(moved);
     expect(savedOrder()).toEqual(saved);
   });
   it("restarts the full countdown after each further move", () => {
     const original = order(); move(); tick(30_000); move(); move(); tick(30_000);
     expect(order()).not.toEqual(original);
     expect(screen.getByRole("region", { name: "Panel changes" })).toBeInTheDocument();
+    const moved = order();
     tick(15_000); expect(screen.queryByRole("region", { name: "Panel changes" })).not.toBeInTheDocument();
-    expect(order()).toEqual(original);
+    expect(order()).toEqual(moved);
   });
   it("reloading before confirmation restores the saved positions", () => {
-    const original = order(); move();
+    const original = order(); move(); tick(45_000);
     expect(order()).not.toEqual(original);
     cleanup(); render(<CommandCenter />);
     expect(order()).toEqual(original);
   });
-  it("unrelated settings changes cannot save pending moves", () => {
-    const original = order(), saved = savedOrder(); move();
+  it("switching layout discards pending moves even after the reminder disappears", () => {
+    const original = order(), saved = savedOrder(); move(); tick(45_000);
+    expect(order()).not.toEqual(original);
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     expect(savedOrder()).toEqual(saved);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").layout).toBe("columns");

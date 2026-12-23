@@ -106,17 +106,13 @@ export function CommandCenter() {
   // Custom view mode: panels are arranged on the dashboard itself. `before` is the setup that
   // Cancel returns to; `viewId` is set when an existing view is being changed.
   const [editing, setEditing] = useState<{ before: DashboardConfig; name: string; viewId: string | null } | null>(null);
-  // Panel order (by ID) from before a move made outside Custom view mode; set while the app asks whether to keep it.
-  // Restart after every move, not the clock tick or unrelated dashboard changes.
-  // An unanswered notice discards only the pending moves, never unrelated settings.
+  // Hiding the reminder does not save or undo pending moves.
+  const [moveNoticeShown, setMoveNoticeShown] = useState(false);
   useEffect(() => {
     if (!unsavedOrder) return;
-    const timer = setTimeout(() => {
-      setConfig((c) => ({ ...c, panes: oldOrder(c, unsavedOrder) }), null);
-      setUnsavedOrder(null);
-    }, 45_000);
+    const timer = setTimeout(() => setMoveNoticeShown(false), 45_000);
     return () => clearTimeout(timer);
-  }, [unsavedOrder, setConfig]);
+  }, [unsavedOrder]);
   const [kiosk, setKiosk] = useState(false);
   const [barShown, setBarShown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -161,7 +157,7 @@ export function CommandCenter() {
   // which shows the non-blocking notice below. A fresh array restarts its 45-second timer.
   const arrange = (fn: (c: DashboardConfig) => DashboardConfig) => {
     const pendingOrder = editing ? null : [...(unsavedOrder ?? config.panes.map((p) => p.id))];
-    if (pendingOrder) setUnsavedOrder(pendingOrder);
+    if (pendingOrder) { setUnsavedOrder(pendingOrder); setMoveNoticeShown(true); }
     setConfig(fn, pendingOrder);
   };
   /** Answers the unsaved-move question: keep the new places, or put the panels back. */
@@ -311,7 +307,7 @@ export function CommandCenter() {
           <div className={barGroup}>
             <span className="hidden h-12 items-center px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:flex">View</span>
             {LAYOUTS.map((l) => (
-              <button key={l.id} title={l.hint} aria-pressed={config.layout === l.id} onClick={() => setConfig((c) => ({ ...c, layout: l.id }))} className={cn(barBtn, config.layout === l.id ? "bg-primary text-primary-foreground" : barIdle)}>{l.icon}{LAYOUT_LABELS[l.id]}</button>
+              <button key={l.id} title={l.hint} aria-pressed={config.layout === l.id} onClick={() => { if (l.id !== config.layout && !editing) { setConfig((c) => ({ ...c, panes: unsavedOrder ? oldOrder(c, unsavedOrder) : c.panes, layout: l.id }), null); setUnsavedOrder(null); } else setConfig((c) => ({ ...c, layout: l.id })); }} className={cn(barBtn, config.layout === l.id ? "bg-primary text-primary-foreground" : barIdle)}>{l.icon}{LAYOUT_LABELS[l.id]}</button>
             ))}
           </div>
           <div className={barGroup}>
@@ -319,7 +315,7 @@ export function CommandCenter() {
               <AlertDialogTrigger disabled={editing !== null} className={cn(barBtn, editing ? "bg-primary text-primary-foreground" : barIdle)} title="Arrange your panels and save them as a named view"><Pencil className={ICON} />Custom view</AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader><AlertDialogTitle>You are about to customize your panels</AlertDialogTitle><AlertDialogDescription className="text-base">Custom view lets you set up the dashboard for one task. Drag panels by their six dots, press Change site on a panel to pick what it shows, and choose an arrangement in the top bar. When it looks right, name it and press Save view — the panels and their sites are saved together, so you can switch back to this whole setup later or share it. Nothing is kept until you save.</AlertDialogDescription></AlertDialogHeader>
-                <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => { setUnsavedOrder(null); setEditing({ before: config, name: "", viewId: null }); }}>Start customizing</AlertDialogAction></AlertDialogFooter>
+                <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => { setUnsavedOrder(null); setEditing({ before: unsavedOrder ? { ...config, panes: oldOrder(config, unsavedOrder) } : config, name: "", viewId: null }); }}>Start customizing</AlertDialogAction></AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
             {config.views.length > 0 && !editing && <label className="flex h-12 items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setUnsavedOrder(null); setConfig((c) => applyView(c, view), null); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
@@ -352,10 +348,10 @@ export function CommandCenter() {
 
       {/* In normal layout flow so native desktop site views resize above it instead of covering it.
           No overlay or focus trap: users can keep working while the last-move timer runs. */}
-      {unsavedOrder && (
+      {unsavedOrder && moveNoticeShown && (
         <section aria-label="Panel changes" className="shrink-0 border-t border-border bg-card px-4 py-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p role="status" className="min-w-0 text-sm text-foreground"><b>Changes are unsaved.</b> Would you like to save changes? Press Yes to keep them. Otherwise, the panels return to their previous positions 45 seconds after your last move.</p>
+            <p role="status" className="min-w-0 text-sm text-foreground"><b>Changes are unsaved.</b> Would you like to save changes?</p>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="ghost" onClick={() => finishMove(false)}>Put it back</Button>
               <Button size="sm" variant="secondary" onClick={() => { setEditing({ before: { ...config, panes: oldOrder(config, unsavedOrder) }, name: "", viewId: null }); setUnsavedOrder(null); }}>Open Custom view</Button>
