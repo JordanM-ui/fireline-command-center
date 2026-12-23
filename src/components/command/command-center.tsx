@@ -185,7 +185,7 @@ export function CommandCenter() {
   const editView = (view: CustomView) => {
     setSettingsOpen(false);
     setUnsavedOrder(null);
-    setEditing({ before: config, name: view.name, viewId: view.id });
+    setEditing({ before: unsavedOrder ? { ...config, panes: oldOrder(config, unsavedOrder) } : config, name: view.name, viewId: view.id });
     setConfig((c) => applyView(c, view), null);
   };
 
@@ -361,7 +361,7 @@ export function CommandCenter() {
         </section>
       )}
 
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} onEditView={editView} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} onEditView={editView} onUseView={(view) => { setUnsavedOrder(null); setConfig((c) => applyView(c, view), null); }} onReplaceConfig={(next) => { setUnsavedOrder(null); setConfig(() => next, null); }} />
     </div>
   );
 }

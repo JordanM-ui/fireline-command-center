@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { applyView, defaultConfig, importView, LAYOUT_LABELS, newId, parseConfig, restoreExampleSites, THEMES, type AppPreset, type CustomView, type DashboardConfig, type ThemeId } from "@/lib/dashboard-config";
+import { defaultConfig, importView, LAYOUT_LABELS, newId, parseConfig, restoreExampleSites, THEMES, type AppPreset, type CustomView, type DashboardConfig, type ThemeId } from "@/lib/dashboard-config";
 import { getDesktop, type UninstallInfo } from "@/lib/desktop-bridge";
 
 interface Props {
@@ -17,6 +17,9 @@ interface Props {
   setConfig: (fn: (c: DashboardConfig) => DashboardConfig) => void;
   /** Opens a saved view on the dashboard in Custom view mode so it can be changed there. */
   onEditView: (view: CustomView) => void;
+  /** Replacing the dashboard clears pending moves instead of saving them into another view. */
+  onUseView: (view: CustomView) => void;
+  onReplaceConfig: (config: DashboardConfig) => void;
 }
 
 const lbl = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
@@ -63,7 +66,7 @@ function Confirm({ trigger, title, text, action, onConfirm }: { trigger: ReactNo
 
 // Settings has three tabs: colors and shift schedule, custom views and saved sites, backup and reset.
 // Panels themselves are arranged on the dashboard (Custom view mode), not here.
-export function SettingsDialog({ open, onOpenChange, config, setConfig, onEditView }: Props) {
+export function SettingsDialog({ open, onOpenChange, config, setConfig, onEditView, onUseView, onReplaceConfig }: Props) {
   const [backupPreview, setBackupPreview] = useState<DashboardConfig | null>(null);
   const [uninstallInfo, setUninstallInfo] = useState<UninstallInfo | null>(null);
   const [uninstallBusy, setUninstallBusy] = useState(false);
@@ -130,7 +133,7 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig, onEditVi
         <AlertDialog open={backupPreview !== null} onOpenChange={(o) => { if (!o) setBackupPreview(null); }}>
           <AlertDialogContent>
             <AlertDialogHeader><AlertDialogTitle>Replace your whole setup?</AlertDialogTitle><AlertDialogDescription className="text-base">This full backup will replace your current panels, saved sites, all custom views and settings. Website sign-ins are not included. Save a full backup of your current setup first if you want to keep it.</AlertDialogDescription></AlertDialogHeader>
-            <AlertDialogFooter><AlertDialogCancel>Keep my current setup</AlertDialogCancel><AlertDialogAction onClick={() => { if (backupPreview) { setConfig(() => backupPreview); toast.success("Your full backup has been restored"); } setBackupPreview(null); }}>Restore full backup</AlertDialogAction></AlertDialogFooter>
+            <AlertDialogFooter><AlertDialogCancel>Keep my current setup</AlertDialogCancel><AlertDialogAction onClick={() => { if (backupPreview) { onReplaceConfig(backupPreview); toast.success("Your full backup has been restored"); } setBackupPreview(null); }}>Restore full backup</AlertDialogAction></AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
         <Tabs defaultValue="themes">
@@ -178,7 +181,7 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig, onEditVi
             {config.views.length === 0 && <p className="rounded-md border border-dashed border-border p-5 text-muted-foreground">No custom views yet. Close Settings and choose Custom view in the top bar to save your first one.</p>}
             {config.views.map((view) => <div key={view.id} data-testid="custom-view-row" className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3">
               <div className="min-w-0 flex-1"><h4 className="truncate font-semibold">{view.name}</h4><p className="text-xs text-muted-foreground">{LAYOUT_LABELS[view.layout]} · {view.panes.length} panels</p></div>
-              <Button size="sm" onClick={() => { setConfig((c) => applyView(c, view)); onOpenChange(false); toast.success(`Now showing “${view.name}”`); }}>Use view</Button>
+              <Button size="sm" onClick={() => { onUseView(view); onOpenChange(false); toast.success(`Now showing “${view.name}”`); }}>Use view</Button>
               <Button size="sm" variant="secondary" onClick={() => onEditView(view)}>Edit view</Button>
               <Button size="sm" variant="secondary" onClick={() => download({ format: "command-center-view-v1", view }, `command-center-view-${view.name.replace(/[^a-z0-9_-]/gi, "-")}.json`)}><Download className="mr-1.5 h-4 w-4" />Export this view</Button>
               <Confirm trigger={<Button size="sm" variant="ghost" className="text-destructive">Delete view</Button>} title={`Delete “${view.name}”?`} text="This removes the saved view from your list. Your current dashboard, saved sites and other views will stay as they are." action="Delete view" onConfirm={() => setConfig((c) => ({ ...c, views: c.views.filter((v) => v.id !== view.id) }))} />
@@ -221,7 +224,7 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig, onEditVi
               title="Start over?"
               text="This restores the starting demo screen. All current panels, saved site addresses, custom views, divider sizes, color theme, dashboard name and shift settings on this computer will be reset to the original setup. It does not delete data on your websites or clear their sign-ins. Save a full backup first if you want to restore your setup later. This cannot be undone without a backup."
               action="Yes, reset data"
-              onConfirm={() => { setConfig(() => defaultConfig()); toast.success("Reset complete. The starting demo screen is back."); onOpenChange(false); }}
+              onConfirm={() => { onReplaceConfig(defaultConfig()); toast.success("Reset complete. The starting demo screen is back."); onOpenChange(false); }}
             />
           </div>
           <p className="text-xs text-muted-foreground">A full backup copies ALL settings: your current panels, saved sites, every custom view, divider sizes, color theme, dashboard name and shift schedule. Restoring it replaces your entire setup. To share just ONE specific view instead, use Export this view in the Custom views tab. Neither file contains passwords or sign-in cookies. Web addresses may contain private access codes; review them before sharing.</p>

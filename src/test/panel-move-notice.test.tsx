@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { CommandCenter } from "@/components/command/command-center";
-import { defaultConfig, STORAGE_KEY } from "@/lib/dashboard-config";
+import { captureView, defaultConfig, STORAGE_KEY, type DashboardConfig, type CustomView } from "@/lib/dashboard-config";
 
 // Keep these checks on real dashboard state and timing, without embedded sites or charts.
 vi.mock("@/components/command/pane", () => ({
@@ -10,7 +10,7 @@ vi.mock("@/components/command/pane", () => ({
     <button onClick={() => { const target = swapTargets[0]; if (target) onSwap(target.id); }}>Move {pane.title}</button>
   ),
 }));
-vi.mock("@/components/command/settings-dialog", () => ({ SettingsDialog: () => null }));
+vi.mock("@/components/command/settings-dialog", () => ({ SettingsDialog: ({ config, onUseView }: { config: DashboardConfig; onUseView: (view: CustomView) => void }) => <button onClick={() => onUseView(captureView(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as DashboardConfig, "Saved setup"))}>Use test view</button> }));
 vi.mock("react-resizable-panels", () => ({
   Group: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Panel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -60,6 +60,14 @@ describe("Non-blocking panel move notice", () => {
     tick(45_000);
     expect(order()).toEqual(original);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").layout).toBe("columns");
+  });
+  it("switching views from Settings clears pending moves and saves only the selected view", () => {
+    const original = order(), saved = savedOrder(); move(); tick(45_000);
+    fireEvent.click(screen.getByRole("button", { name: "Use test view" }));
+    expect(order()).toEqual(original);
+    expect(savedOrder()).toEqual(saved);
+    move(); fireEvent.click(screen.getByRole("button", { name: "Yes, save changes" }));
+    expect(savedOrder()).not.toEqual(saved);
   });
   it("Put it back restores the order from before the first move", () => {
     const original = order(); move(); move(); move();
