@@ -57,11 +57,16 @@ A packaged app may show an unknown-publisher warning because it is unsigned.
 
 ## Using the dashboard
 
-- **Top bar**: choose a view (Split, Grid, Columns, Single), go Full screen, or open Settings. In full screen, move the mouse to the very top of the screen to bring the bar back.
+- **Top bar**: choose an arrangement (Split, Grid, Columns, Single), create a **Custom view**, choose a **Saved view**, go Full screen, or open Settings. In full screen, move the mouse to the very top of the screen to bring the bar back.
 - **Source** button on a panel: pick a saved site, paste a new web address, or pick an example screen.
 - **Six dots** at a panel's top-left corner: hold and drag to move the panel; the others slide out of the way. "Swap position" in the panel's options (sliders button) does the same without dragging.
-- **Settings** (gear): the list of panels and where each one sits, the list of saved sites, the shift schedule, backup files, and the red **Load demo view** button.
-- **Save / Load a backup file** in Settings moves a setup to another computer. The browser version and the desktop app keep separate setups.
+- **Reload** beside a panel title refreshes that panel. **Auto-reload** is for boards that do not update themselves; leave it off while filling forms or signing in.
+- **Empty this panel** clears its content but keeps its place on the dashboard. Use **Source** to fill it again.
+- **Custom view** (pencil): explains the process, then opens a draft editor. Name the view, choose the arrangement and panel sites, then press **Save view**. Closing without saving discards draft changes. Use **Saved view** in the top bar to switch an entire setup in one action.
+- **Settings → Panels & sites**: panel list, saved sites, and shift schedule. **Add example sites** restores missing starter entries and tells you when they are already present.
+- **Settings → Custom views**: use, edit, delete, export one specific view, or import a view from another user. Imports add to your library rather than replacing it. View files contain starting addresses, not sign-in cookies or last-visited session links. Check addresses for private access codes before sharing.
+- **Settings → Backup & reset**: **Save full backup** copies ALL settings, saved sites, current panels and every custom view. **Restore full backup** asks before replacing your entire setup. **Reset data** asks “Start over?” and restores the starting demo screens and defaults, removing your saved sites and custom views. It does not delete anything on your websites or clear their sign-ins.
+- The browser version and desktop app keep separate setups. Website policies may expire a login overnight even though the desktop app saves cookies and the last page.
 
 ## Where things are
 

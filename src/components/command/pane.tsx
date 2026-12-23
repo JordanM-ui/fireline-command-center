@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { AppWindow, ArrowLeft, ChevronDown, ChevronUp, ExternalLink, GripVertical, Home, RefreshCw, ScissorsLineDashed, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
+import { AppWindow, ArrowLeft, ChevronDown, ChevronUp, ExternalLink, GripVertical, Home, RefreshCw, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
@@ -27,7 +27,6 @@ interface Props {
   onChange: (patch: Partial<PaneConfig>) => void;
   onSwap: (otherId: string) => void;
   onSavePreset: (name: string, url: string) => void;
-  onRemove?: () => void;
   /** Present when this panel can be dragged to another place. */
   onDragStart?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
 }
@@ -36,7 +35,7 @@ const sel = "h-7 rounded-sm border border-border bg-background px-1.5 text-xs te
 const iconBtn = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 const heading = "text-xs font-semibold uppercase tracking-wider text-muted-foreground";
 
-export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, onSavePreset, onRemove, onDragStart }: Props) {
+export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, onSavePreset, onDragStart }: Props) {
   const [nonce, setNonce] = useState(0);
   const [load, setLoad] = useState<LoadState>("idle");
   const [problem, setProblem] = useState("");
@@ -51,12 +50,11 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
   // Web browser: the site is an ordinary embedded frame, which many work sites refuse.
   const desktop = getDesktop();
   const native = Boolean(desktop) && validUrl;
-  // Zoom is a percentage; "hide top bar" shifts the site upward without editing the site itself.
+  // Zoom changes content size without altering the website itself.
   const scale = pane.zoom / 100;
-  const crop = pane.cropOn ? pane.cropPx : 0;
 
-  const latest = useRef({ pane, url, scale, crop, visible, load, onChange });
-  latest.current = { pane, url, scale, crop, visible, load, onChange };
+  const latest = useRef({ pane, url, scale, visible, load, onChange });
+  latest.current = { pane, url, scale, visible, load, onChange };
 
   // Reload keeps the page the user is on in the desktop app. In a web browser it has to
   // start the frame again, which returns to the start page and can interrupt work in a site.
@@ -99,7 +97,6 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
       resumeUrl: now.pane.lastUrl,
       bounds: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
       zoom: now.scale,
-      crop: now.crop,
       visible: now.visible && now.load !== "blocked",
     };
     const key = JSON.stringify(state);
@@ -144,7 +141,7 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
   const status =
     pane.source.kind === "demo" ? "ok" : pane.source.kind === "empty" ? "idle" : load === "loaded" ? "ok" : load === "loading" ? "warn" : "alert";
   const dotCls = { ok: "bg-status-ok", warn: "bg-status-warn animate-pulse", alert: "bg-status-alert", idle: "bg-status-idle" }[status];
-  const frameStyle = { transformOrigin: "0 0", transform: `translateY(-${crop * scale}px) scale(${scale})`, width: `${100 / scale}%`, height: `calc(${100 / scale}% + ${crop}px)` };
+  const frameStyle = { transformOrigin: "0 0", transform: `scale(${scale})`, width: `${100 / scale}%`, height: `${100 / scale}%` };
 
   return (
     <div className="group/pane @container relative flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border bg-card">
@@ -164,11 +161,12 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
             </button>
           )}
           <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", dotCls)} />
-          <span className="min-w-12 flex-1 truncate text-sm font-semibold tracking-wide" title={pane.title}>{pane.title}</span>
+          <span className="min-w-12 max-w-[45%] truncate text-sm font-semibold tracking-wide" title={pane.title}>{pane.title}</span>
+          <button className={iconBtn} title="Reload this panel now" onClick={refresh}><RefreshCw className="h-4 w-4" /></button>
+          <span className="min-w-0 flex-1" aria-hidden />
           <SourcePicker pane={pane} presets={presets} onChange={change} onSavePreset={onSavePreset} />
           {native && <button className={iconBtn} title="Go back one page" disabled={!canGoBack} onClick={() => desktop?.command(pane.id, "back")}><ArrowLeft className="h-4 w-4" /></button>}
           <span className="hidden font-mono text-[11px] text-muted-foreground @5xl:inline" title="Last reloaded at">{lastRefresh.toTimeString().slice(0, 8)}</span>
-          <button className={iconBtn} title="Reload this panel now" onClick={refresh}><RefreshCw className="h-4 w-4" /></button>
           <select className={cn(sel, "hidden @xl:block")} aria-label="Reload automatically" title="Reload automatically" value={pane.refreshSec} onChange={(e) => onChange({ refreshSec: Number(e.target.value) })}>
             <option value={0}>Auto-reload: off</option><option value={30}>Every 30 sec</option><option value={60}>Every minute</option><option value={300}>Every 5 min</option>
           </select>
@@ -176,8 +174,7 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
             <Slider aria-label="Size" min={75} max={125} step={5} value={[pane.zoom]} onValueChange={(v) => onChange({ zoom: v[0] ?? 100 })} />
           </div>
           <span className="hidden w-9 text-right font-mono text-[11px] text-muted-foreground @3xl:inline">{pane.zoom}%</span>
-          <button className={cn(iconBtn, pane.cropOn && "bg-primary/20 text-primary")} aria-pressed={pane.cropOn} title={pane.cropOn ? "Show the site's own top bar again" : "Hide the site's own top bar"} onClick={() => onChange({ cropOn: !pane.cropOn })}><ScissorsLineDashed className="h-4 w-4" /></button>
-          <PaneOptions pane={pane} swapTargets={swapTargets} onChange={onChange} onSwap={onSwap} onRemove={onRemove} {...(native ? { onHome: () => desktop?.command(pane.id, "home") } : {})} {...(validUrl ? { onOpenWindow: () => openPopup(url, pane.title) } : {})} />
+          <PaneOptions pane={pane} swapTargets={swapTargets} onChange={onChange} onSwap={onSwap} {...(native ? { onHome: () => desktop?.command(pane.id, "home") } : {})} {...(validUrl ? { onOpenWindow: () => openPopup(url, pane.title) } : {})} />
           <button className={iconBtn} title="Hide this bar" onClick={() => onChange({ collapsed: true })}><ChevronUp className="h-4 w-4" /></button>
         </div>
       )}
@@ -334,12 +331,11 @@ interface OptionsProps {
   swapTargets: { id: string; title: string }[];
   onChange: (p: Partial<PaneConfig>) => void;
   onSwap: (otherId: string) => void;
-  onRemove?: (() => void) | undefined;
   onHome?: () => void;
   onOpenWindow?: () => void;
 }
 
-function PaneOptions({ pane, swapTargets, onChange, onSwap, onRemove, onHome, onOpenWindow }: OptionsProps) {
+function PaneOptions({ pane, swapTargets, onChange, onSwap, onHome, onOpenWindow }: OptionsProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -373,16 +369,10 @@ function PaneOptions({ pane, swapTargets, onChange, onSwap, onRemove, onHome, on
             </select>
           </label>
         </div>
-        <div className="space-y-1.5">
-          <label className="flex justify-between"><span className={heading}>Hide the site's top bar</span><span className="font-mono text-xs text-muted-foreground">{pane.cropPx}px</span></label>
-          <Slider aria-label="How much of the top to hide" min={20} max={160} step={2} value={[pane.cropPx]} onValueChange={(v) => onChange({ cropPx: v[0] ?? 48, cropOn: true })} />
-          <p className="text-xs text-muted-foreground">Slide right to hide more of the top of the site. Turn it on or off with the scissors button.</p>
-        </div>
         <div className="flex flex-wrap gap-2 border-t border-border pt-3">
           {onHome && <Button size="sm" variant="secondary" onClick={() => { onHome(); setOpen(false); }}><Home className="mr-1.5 h-4 w-4" />Back to start page</Button>}
           {onOpenWindow && <Button size="sm" variant="secondary" onClick={() => { onOpenWindow(); setOpen(false); }}><ExternalLink className="mr-1.5 h-4 w-4" />Open in its own window</Button>}
           <Button size="sm" variant="secondary" onClick={() => { onChange({ source: { kind: "empty" } }); setOpen(false); }}>Empty this panel</Button>
-          {onRemove && <Button size="sm" variant="destructive" onClick={onRemove}><X className="mr-1 h-4 w-4" />Remove panel</Button>}
         </div>
       </PopoverContent>
     </Popover>

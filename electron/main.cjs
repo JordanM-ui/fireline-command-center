@@ -120,7 +120,7 @@ const isWeb = (url) => typeof url === "string" && /^https?:\/\//i.test(url);
 
 let win = null;
 let allHidden = false;
-/** panel id -> { view, startUrl, resuming, visible, crop, cssKey, zoom } */
+/** panel id -> { view, startUrl, resuming, visible, zoom } */
 const views = new Map();
 
 // Panel sites may not use the camera, microphone, notifications, pointer lock, location or
@@ -148,25 +148,17 @@ function place(entry, bounds) {
   entry.view.setVisible(show);
 }
 
-// "Hide the site's top bar": pushes the page up by that many pixels. Bars that a site pins
-// in place while scrolling may stay visible.
-async function applyCrop(entry) {
-  const contents = entry.view.webContents;
-  if (entry.cssKey) { const key = entry.cssKey; entry.cssKey = null; await contents.removeInsertedCSS(key).catch(() => {}); }
-  if (entry.crop > 0) entry.cssKey = await contents.insertCSS(`html{margin-top:-${entry.crop}px !important}`).catch(() => null);
-}
-
 function createView(id, startUrl, resumeUrl) {
   const view = new WebContentsView({ webPreferences: SITE_PREFS });
   view.setBackgroundColor("#FFFFFF");
   // resuming: the first load reopens the page the user was last on. If that page no longer
   // works (an expired sign-in link, for example) the panel falls back to its start address.
-  const entry = { view, startUrl, resuming: isWeb(resumeUrl) && resumeUrl !== startUrl, visible: false, bounds: null, crop: 0, cssKey: null, zoom: 1 };
+  const entry = { view, startUrl, resuming: isWeb(resumeUrl) && resumeUrl !== startUrl, visible: false, bounds: null, zoom: 1 };
   const contents = view.webContents;
   const state = (extra) => tell({ id, canGoBack: contents.navigationHistory.canGoBack(), ...extra });
   contents.on("did-start-loading", () => state({ loading: true }));
   contents.on("did-stop-loading", () => state({ loading: false }));
-  contents.on("dom-ready", () => { entry.cssKey = null; contents.setZoomFactor(entry.zoom); void applyCrop(entry); });
+  contents.on("dom-ready", () => { contents.setZoomFactor(entry.zoom); });
   contents.on("did-navigate", (_event, url, code) => {
     if (code >= 400) { if (entry.resuming) { entry.resuming = false; void contents.loadURL(entry.startUrl).catch(() => {}); } return; }
     entry.resuming = false;
@@ -213,8 +205,6 @@ ipcMain.on("panel:sync", (event, id, state) => {
   place(entry, bounds);
   const zoom = Math.min(3, Math.max(0.25, Number(state.zoom) || 1));
   if (zoom !== entry.zoom) { entry.zoom = zoom; entry.view.webContents.setZoomFactor(zoom); }
-  const crop = Math.min(400, Math.max(0, Math.round(Number(state.crop) || 0)));
-  if (crop !== entry.crop) { entry.crop = crop; void applyCrop(entry); }
 });
 ipcMain.on("panel:hide", (event, id) => {
   const entry = views.get(id);

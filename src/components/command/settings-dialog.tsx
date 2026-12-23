@@ -1,15 +1,17 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Download, Lightbulb, Plus, RotateCcw, Trash2, Upload, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, Lightbulb, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { addPane, applyPanePatch, assignPreset, defaultConfig, DEMO_LABELS, demoPanes, isValidUrl, LAYOUT_LABELS, LAYOUT_SLOTS, newId, normalizeUrl, parseConfig, slotName, TEMPLATE_PRESETS, type AppPreset, type DashboardConfig, type DemoModule, type PaneConfig } from "@/lib/dashboard-config";
+import { addPane, applyPanePatch, assignPreset, applyView, captureView, defaultConfig, DEMO_LABELS, importView, isValidUrl, LAYOUT_LABELS, LAYOUT_SLOTS, newId, normalizeUrl, parseConfig, parseView, slotName, restoreExampleSites, type AppPreset, type DashboardConfig, type DemoModule, type PaneConfig, type CustomView } from "@/lib/dashboard-config";
 
 interface Props {
   open: boolean;
+  customize: boolean;
   onOpenChange: (o: boolean) => void;
   config: DashboardConfig;
   setConfig: (fn: (c: DashboardConfig) => DashboardConfig) => void;
@@ -64,7 +66,47 @@ function Confirm({ trigger, title, text, action, onConfirm }: { trigger: ReactNo
   );
 }
 
-export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props) {
+// Editing a custom view uses a draft: nothing replaces the dashboard until the user saves it.
+export function SettingsDialog({ open, onOpenChange, customize, config: savedConfig, setConfig: saveConfig }: Props) {
+  const [draft, setDraft] = useState<DashboardConfig | null>(null);
+  const [viewName, setViewName] = useState("");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [backupPreview, setBackupPreview] = useState<DashboardConfig | null>(null);
+  const [tab, setTab] = useState("panels");
+  const viewFileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open && customize) { setDraft(structuredClone(savedConfig)); setViewName(""); setEditId(null); setTab("panels"); }
+    if (!open) { setDraft(null); setEditId(null); }
+    // Start the draft once on opening, not whenever the saved dashboard changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, customize]);
+  const config = draft ?? savedConfig;
+  const setConfig = (fn: (c: DashboardConfig) => DashboardConfig) => {
+    if (draft) setDraft((c) => c ? fn(c) : c); else saveConfig(fn);
+  };
+  const saveView = () => {
+    if (!viewName.trim()) { toast.error("Give this view a name first"); return; }
+    const view = captureView(config, viewName, editId ?? newId());
+    if (!parseView(view)) { toast.error("Check that every panel has a complete web address before saving."); return; }
+    saveConfig((c) => ({ ...applyView(c, view), views: editId ? c.views.map((v) => v.id === editId ? view : v) : [...c.views, view] }));
+    toast.success(`“${view.name}” saved. Choose it from Saved view in the top bar.`);
+    onOpenChange(false);
+  };
+  const editView = (view: CustomView) => {
+    setDraft(applyView(savedConfig, view)); setViewName(view.name); setEditId(view.id); setTab("panels");
+  };
+  // Sharing is a local file download. No passwords, cookies or last-visited session links are included.
+  const download = (data: unknown, filename: string) => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+  };
+  const loadView = async (file: File) => {
+    try {
+      const next = importView(savedConfig, JSON.parse(await file.text()));
+      if (!next) throw new Error("Invalid view");
+      saveConfig(() => next); toast.success("View added to Custom views. Choose Use view to show it.");
+    } catch { toast.error("That file isn't a valid Command Center view. Your setup was not changed."); }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const [fresh, setFresh] = useState("");
   // Saved sites and panels are separate copies: editing a saved site does not change a panel
@@ -83,8 +125,8 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
     if (!ready(p)) return;
     const where = target === "new" ? "a new panel" : `panel ${config.panes.findIndex((x) => x.id === target) + 1}`;
     setConfig((c) => assignPreset(c, p.id, target));
-    onOpenChange(false);
-    toast.success(`${p.name} is now showing in ${where}`);
+    if (!draft) onOpenChange(false);
+    toast.success(`${p.name} is now showing in ${where}${draft ? " in this draft. Press Save view to keep it." : ""}`);
   };
 
   // "Showing" list on a panel row: a saved site, an example screen, or nothing.
@@ -119,20 +161,14 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
   // The backup file holds the layout and web addresses, not website passwords or sign-ins.
   // Treat it as private if addresses are internal or contain access codes.
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `command-center-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    download(savedConfig, `command-center-full-backup-${new Date().toISOString().slice(0, 10)}.json`);
   };
   // Loading a backup replaces the entire setup, rather than merging sites or panels.
   const importJson = async (f: File) => {
     try {
       const parsed = parseConfig(JSON.parse(await f.text()));
       if (!parsed) throw new Error("bad");
-      setConfig(() => parsed);
-      toast.success("Your backup has been loaded");
+      setBackupPreview(parsed);
     } catch {
       toast.error("That file isn't a Command Center backup");
     }
@@ -142,10 +178,28 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto text-sm sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle className="text-xl">Settings</DialogTitle>
-          <DialogDescription className="text-sm">Arrange your panels, keep a list of the sites you use, and back everything up. Everything is saved on this computer only.</DialogDescription>
+          <DialogTitle className="text-xl">{draft ? "Customize your panels" : "Settings"}</DialogTitle>
+          <DialogDescription className="text-sm">Save sites and named views for different tasks. Everything stays on this computer unless you export a file.</DialogDescription>
         </DialogHeader>
 
+        {draft && <div className="space-y-3 rounded-md border border-primary/40 bg-primary/10 p-3">
+          <p>You are customizing a view. Choose your panels, sites and arrangement below. Save it with a name to switch back to this whole setup later. Closing without saving discards these changes.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input aria-label="View name" placeholder="Name your view, e.g. Morning briefing" value={viewName} onChange={(e) => setViewName(e.target.value)} className="min-w-48 flex-1" maxLength={100} />
+            <select aria-label="Arrangement for this view" className={field} value={config.layout} onChange={(e) => setConfig((c) => ({ ...c, layout: e.target.value as DashboardConfig["layout"] }))}>{Object.entries(LAYOUT_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+            <Button onClick={saveView}>Save view</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Views keep panel positions, divider sizes, content size, reload choices and starting web addresses — not passwords or sign-ins. Drag the dashboard dividers before opening Custom view to include those sizes.</p>
+        </div>}
+        <AlertDialog open={backupPreview !== null} onOpenChange={(o) => { if (!o) setBackupPreview(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader><AlertDialogTitle>Replace your whole setup?</AlertDialogTitle><AlertDialogDescription className="text-base">This full backup will replace your current panels, saved sites, all custom views and settings. Website sign-ins are not included. Save a full backup of your current setup first if you want to keep it.</AlertDialogDescription></AlertDialogHeader>
+            <AlertDialogFooter><AlertDialogCancel>Keep my current setup</AlertDialogCancel><AlertDialogAction onClick={() => { if (backupPreview) { saveConfig(() => backupPreview); toast.success("Your full backup has been restored"); } setBackupPreview(null); }}>Restore full backup</AlertDialogAction></AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <Tabs value={tab} onValueChange={setTab}>
+          {!draft && <TabsList className="mb-4"><TabsTrigger value="panels">Panels &amp; sites</TabsTrigger><TabsTrigger value="views">Custom views</TabsTrigger><TabsTrigger value="backup">Backup &amp; reset</TabsTrigger></TabsList>}
+          <TabsContent value="panels" className="space-y-4">
         <section className="space-y-3" aria-label="Your panels">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={lbl}>Your panels</span>
@@ -180,7 +234,7 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
                     <option value="">Swap with…</option>
                     {config.panes.map((other, j) => j !== i && <option key={other.id} value={j}>Panel {j + 1} — {other.title}</option>)}
                   </select>
-                  <Button size="icon" variant="ghost" className="h-9 w-9" disabled={config.panes.length < 2} title={`Remove panel ${i + 1}`} aria-label={`Remove panel ${i + 1}`} onClick={() => setConfig((c) => ({ ...c, panes: c.panes.filter((x) => x.id !== pane.id), focusIndex: 0 }))}><Trash2 className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" className="h-9 w-9" title={`Empty panel ${i + 1}`} aria-label={`Empty panel ${i + 1}`} onClick={() => updatePane(pane.id, { source: { kind: "empty" } })}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               );
             })}
@@ -192,23 +246,22 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={lbl}>Saved sites</span>
             <div className="flex gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setConfig((c) => ({ ...c, presets: [...c.presets, ...TEMPLATE_PRESETS.filter((t) => !c.presets.some((p) => p.id === t.id))] }))}>Add example sites</Button>
-              <Button size="sm" onClick={() => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name: "New site", url: "https://", zoom: 100, refreshSec: 0, cropPx: 48 }] }))}><Plus className="mr-1 h-4 w-4" />Add a site</Button>
+              <Button size="sm" variant="secondary" onClick={() => { const next = restoreExampleSites(config); const count = next.presets.length - config.presets.length; setConfig(() => next); toast(count ? `${count} example ${count === 1 ? "site added" : "sites added"}. Replace YOUR-AGENCY with your own address.` : "The example sites are already in your list. Look for ImageTrend, Tyler and UKG below."); }}>Add example sites</Button>
+              <Button size="sm" onClick={() => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name: "New site", url: "https://", zoom: 100, refreshSec: 0 }] }))}><Plus className="mr-1 h-4 w-4" />Add a site</Button>
             </div>
           </div>
           <p className="text-sm text-muted-foreground">This is your list of favorite sites. Saving a site here does not put it on screen by itself — use “Show in a panel…” on its row.</p>
-          <div className="grid grid-cols-[1.2fr_2fr_70px_110px_80px_150px_36px] gap-1.5 text-xs text-muted-foreground">
-            <span>Name</span><span>Web address</span><span>Size %</span><span>Auto-reload</span><span>Hide top (px)</span><span>Put on screen</span><span />
+          <div className="grid grid-cols-[1.2fr_2fr_70px_110px_150px_36px] gap-1.5 text-xs text-muted-foreground">
+            <span>Name</span><span>Web address</span><span>Size %</span><span>Auto-reload</span><span>Put on screen</span><span />
           </div>
           {config.presets.map((p) => (
-            <div key={p.id} className="grid grid-cols-[1.2fr_2fr_70px_110px_80px_150px_36px] items-center gap-1.5">
+            <div key={p.id} className="grid grid-cols-[1.2fr_2fr_70px_110px_150px_36px] items-center gap-1.5">
               <Input aria-label="Site name" className="h-9 text-sm" value={p.name} onChange={(e) => updatePreset(p.id, { name: e.target.value })} />
               <Input aria-label={`Web address of ${p.name}`} className="h-9 font-mono text-sm" value={p.url} onChange={(e) => updatePreset(p.id, { url: e.target.value })} />
               <Input aria-label={`Size of ${p.name} in percent`} className="h-9 text-sm" type="number" min={75} max={125} value={p.zoom} onChange={(e) => updatePreset(p.id, { zoom: Math.max(75, Math.min(125, Number(e.target.value) || 100)) })} />
               <select aria-label={`Reload ${p.name} automatically`} className={cn(field, "px-1")} value={p.refreshSec} onChange={(e) => updatePreset(p.id, { refreshSec: Number(e.target.value) })}>
                 <option value={0}>Off</option><option value={30}>30 sec</option><option value={60}>1 minute</option><option value={300}>5 minutes</option>
               </select>
-              <Input aria-label={`How much of the top of ${p.name} to hide`} className="h-9 text-sm" type="number" min={0} max={160} value={p.cropPx} onChange={(e) => updatePreset(p.id, { cropPx: Number(e.target.value) || 0 })} />
               <select aria-label={`Show ${p.name} in a panel`} className="h-9 rounded-md border border-primary/50 bg-primary/10 px-1 text-sm font-semibold text-primary" value="" onChange={(e) => e.target.value && sendToPanel(p, e.target.value)}>
                 <option value="">Show in a panel…</option>
                 {config.panes.map((pane, i) => <option key={pane.id} value={pane.id}>Panel {i + 1} — {pane.title}</option>)}
@@ -236,29 +289,43 @@ export function SettingsDialog({ open, onOpenChange, config, setConfig }: Props)
           </label>
         </section>
 
+          </TabsContent>
+          <TabsContent value="views" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">Your custom views</h3>
+              <Button variant="secondary" onClick={() => viewFileRef.current?.click()}><Upload className="mr-1.5 h-4 w-4" />Import a view</Button>
+              <input ref={viewFileRef} type="file" accept="application/json,.json" className="hidden" aria-label="Import view file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadView(f); e.target.value = ""; }} />
+            </div>
+            <p className="text-sm text-muted-foreground">A view is a named set of panels and their sites. Use Custom view in the top bar to create one. Export copies only that specific view; importing adds it here without replacing your other views or settings.</p>
+            <p className="text-xs text-muted-foreground">View files contain web addresses, not sign-ins. Check addresses for private access codes before sharing. Each person signs in with their own account.</p>
+            {savedConfig.views.length === 0 && <p className="rounded-md border border-dashed border-border p-5 text-muted-foreground">No custom views yet. Close Settings and choose Custom view in the top bar to save your first one.</p>}
+            {savedConfig.views.map((view) => <div key={view.id} data-testid="custom-view-row" className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3">
+              <div className="min-w-0 flex-1"><h4 className="truncate font-semibold">{view.name}</h4><p className="text-xs text-muted-foreground">{LAYOUT_LABELS[view.layout]} · {view.panes.length} panels</p></div>
+              <Button size="sm" onClick={() => { saveConfig((c) => applyView(c, view)); onOpenChange(false); toast.success(`Now showing “${view.name}”`); }}>Use view</Button>
+              <Button size="sm" variant="secondary" onClick={() => editView(view)}>Edit view</Button>
+              <Button size="sm" variant="secondary" onClick={() => download({ format: "command-center-view-v1", view }, `command-center-view-${view.name.replace(/[^a-z0-9_-]/gi, "-")}.json`)}><Download className="mr-1.5 h-4 w-4" />Export this view</Button>
+              <Confirm trigger={<Button size="sm" variant="ghost" className="text-destructive">Delete view</Button>} title={`Delete “${view.name}”?`} text="This removes the saved view from your list. Your current dashboard, saved sites and other views will stay as they are." action="Delete view" onConfirm={() => saveConfig((c) => ({ ...c, views: c.views.filter((v) => v.id !== view.id) }))} />
+            </div>)}
+          </TabsContent>
+          <TabsContent value="backup">
         <section className="space-y-2 border-t border-border pt-4" aria-label="Backup and reset">
           <span className={lbl}>Backup and reset</span>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={exportJson}><Download className="mr-1.5 h-4 w-4" />Save a backup file</Button>
-            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}><Upload className="mr-1.5 h-4 w-4" />Load a backup file</Button>
+            <Button size="sm" variant="secondary" onClick={exportJson}><Download className="mr-1.5 h-4 w-4" />Save full backup</Button>
+            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}><Upload className="mr-1.5 h-4 w-4" />Restore full backup</Button>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ""; }} />
             <Confirm
-              trigger={<Button size="sm" variant="destructive" className="ml-auto"><Zap className="mr-1.5 h-4 w-4" />Load demo view</Button>}
-              title="Load the demo view?"
-              text="This replaces the panels on your screen with the built-in example screens (sample data only). Your list of saved sites is kept."
-              action="Yes, load demo view"
-              onConfirm={() => { setConfig((c) => ({ ...c, layout: "command", panes: demoPanes(), sizes: {} })); setFresh(""); onOpenChange(false); toast.success("Demo view loaded"); }}
-            />
-            <Confirm
-              trigger={<Button size="sm" variant="ghost" className="text-destructive"><RotateCcw className="mr-1.5 h-4 w-4" />Start over</Button>}
-              title="Start over from scratch?"
-              text="This removes all your panels, saved sites and settings on this computer and puts everything back the way it was on day one. Save a backup file first if you might want them back."
-              action="Yes, erase and start over"
-              onConfirm={() => { setConfig(() => defaultConfig()); setFresh(""); toast.success("Everything is back to the starting setup"); }}
+              trigger={<Button size="sm" variant="destructive" className="ml-auto"><RotateCcw className="mr-1.5 h-4 w-4" />Reset data</Button>}
+              title="Start over?"
+              text="This restores the starting demo screen. All current panels, saved site addresses, custom views, divider sizes, dashboard name and shift settings on this computer will be reset to the original setup. It does not delete data on your websites or clear their sign-ins. Save a full backup first if you want to restore your setup later. This cannot be undone without a backup."
+              action="Yes, reset data"
+              onConfirm={() => { saveConfig(() => defaultConfig()); setFresh(""); toast.success("Reset complete. The starting demo screen is back."); onOpenChange(false); }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">A backup file holds your panels and web addresses so you can copy them to another computer. It does not contain passwords.</p>
+          <p className="text-xs text-muted-foreground">A full backup copies ALL settings: your current panels, saved sites, every custom view, divider sizes, dashboard name and shift schedule. Restoring it replaces your entire setup. To share just ONE specific view instead, use Export this view in the Custom views tab. Neither file contains passwords or sign-in cookies. Web addresses may contain private access codes; review them before sharing.</p>
         </section>
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

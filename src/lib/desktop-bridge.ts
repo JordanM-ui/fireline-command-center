@@ -9,8 +9,6 @@ export interface PanelViewState {
   resumeUrl: string;
   bounds: { x: number; y: number; width: number; height: number };
   zoom: number;
-  /** Pixels of the site's own top bar to hide (0 = none). */
-  crop: number;
   visible: boolean;
 }
 

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Shared settings model: add new panel options here, then expose them in pane.tsx.
 export type DemoModule = "cad" | "roster" | "analytics";
 export type PaneSource =
@@ -11,8 +13,6 @@ export interface PaneConfig {
   source: PaneSource;
   zoom: number;
   refreshSec: number;
-  cropOn: boolean;
-  cropPx: number;
   collapsed: boolean;
   /** Desktop app only: the page this panel was last on, so it reopens there. "" = use the start address. */
   lastUrl: string;
@@ -26,7 +26,6 @@ export interface AppPreset {
   url: string;
   zoom: number;
   refreshSec: number;
-  cropPx: number;
 }
 
 export interface DashboardConfig {
@@ -35,6 +34,7 @@ export interface DashboardConfig {
   layout: LayoutId;
   panes: PaneConfig[];
   presets: AppPreset[];
+  views: CustomView[];
   sizes: Record<string, Record<string, number>>;
   focusIndex: number;
   shift: { anchorDate: string; startHour: number; names: string[] };
@@ -74,19 +74,17 @@ export function makePane(partial: Partial<PaneConfig> = {}): PaneConfig {
     source: { kind: "empty" },
     zoom: 100,
     refreshSec: 0,
-    cropOn: false,
-    cropPx: 48,
     collapsed: false,
     lastUrl: "",
-    ...partial,
+    ...cleanPane(partial),
   };
 }
 
 // Starter bookmarks only; YOUR-AGENCY links must be replaced before use.
 export const TEMPLATE_PRESETS: AppPreset[] = [
-  { id: "tpl-imagetrend", name: "ImageTrend Elite", url: "https://YOUR-AGENCY.imagetrendelite.com/Elite/", zoom: 100, refreshSec: 300, cropPx: 56 },
-  { id: "tpl-tyler", name: "Tyler Technologies Web CAD", url: "https://YOUR-AGENCY.tylertech.cloud/CAD/", zoom: 100, refreshSec: 60, cropPx: 48 },
-  { id: "tpl-telestaff", name: "UKG TeleStaff", url: "https://YOUR-AGENCY.telestaff.net/", zoom: 100, refreshSec: 300, cropPx: 52 },
+  { id: "tpl-imagetrend", name: "ImageTrend Elite", url: "https://YOUR-AGENCY.imagetrendelite.com/Elite/", zoom: 100, refreshSec: 300 },
+  { id: "tpl-tyler", name: "Tyler Technologies Web CAD", url: "https://YOUR-AGENCY.tylertech.cloud/CAD/", zoom: 100, refreshSec: 60 },
+  { id: "tpl-telestaff", name: "UKG TeleStaff", url: "https://YOUR-AGENCY.telestaff.net/", zoom: 100, refreshSec: 300 },
 ];
 
 export function demoPanes(): PaneConfig[] {
@@ -106,6 +104,7 @@ export function defaultConfig(): DashboardConfig {
     layout: "command",
     panes: demoPanes(),
     presets: TEMPLATE_PRESETS.map((p) => ({ ...p })),
+    views: [],
     sizes: {},
     focusIndex: 0,
     shift: { anchorDate: "2026-01-01", startHour: 7, names: ["A", "B", "C"] },
@@ -133,7 +132,8 @@ export function parseConfig(raw: unknown): DashboardConfig | null {
     ...c,
     version: 1,
     panes: c.panes.map((p) => makePane(p)),
-    presets: Array.isArray(c.presets) ? c.presets : base.presets,
+    presets: Array.isArray(c.presets) ? c.presets.map(cleanPreset) : base.presets,
+    views: Array.isArray(c.views) ? c.views.map(parseView).filter((v): v is CustomView => v !== null) : [],
     sizes: c.sizes ?? {},
     shift: { ...base.shift, ...(c.shift ?? {}) },
   };
@@ -166,7 +166,7 @@ export function normalizeUrl(input: string): string {
 /** The panel settings a saved application applies when it is shown in a panel. */
 // Keep preset-to-panel changes here so Settings and the Source picker behave alike.
 export function presetPatch(p: AppPreset): Partial<PaneConfig> {
-  return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, cropPx: p.cropPx, cropOn: p.cropPx > 0, lastUrl: "" };
+  return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, lastUrl: "" };
 }
 
 /** Every panel change goes through here: choosing something new to show forgets the old "last page". */
@@ -216,4 +216,62 @@ export function assignPreset(c: DashboardConfig, presetId: string, target: strin
     panes = c.panes.map((p) => (p.id === target ? applyPanePatch(p, patch) : p));
   }
   return reveal(c, panes, index);
+}
+
+/** A named view is a portable panel arrangement, not a copy of account sign-ins or shift settings. */
+export interface CustomView {
+  id: string;
+  name: string;
+  layout: LayoutId;
+  panes: PaneConfig[];
+  presets: AppPreset[];
+  sizes: DashboardConfig["sizes"];
+  focusIndex: number;
+}
+
+// Copy only supported fields. This also drops retired options from old backups and saved setups.
+function cleanPane(p: Partial<PaneConfig>): Partial<PaneConfig> {
+  const { id, title, source, zoom, refreshSec, collapsed, lastUrl } = p;
+  return Object.fromEntries(Object.entries({ id, title, source, zoom, refreshSec, collapsed, lastUrl }).filter(([, v]) => v !== undefined));
+}
+function cleanPreset(p: AppPreset): AppPreset {
+  return { id: p.id, name: p.name, url: p.url, zoom: p.zoom, refreshSec: p.refreshSec };
+}
+
+const webAddress = z.string().refine(isValidUrl);
+const paneSchema = z.object({
+  id: z.string().min(1).max(64), title: z.string().max(200),
+  source: z.discriminatedUnion("kind", [z.object({ kind: z.literal("empty") }), z.object({ kind: z.literal("demo"), module: z.enum(["cad", "roster", "analytics"]) }), z.object({ kind: z.literal("url"), url: webAddress })]),
+  zoom: z.number().min(75).max(125), refreshSec: z.number().int().min(0).max(86400), collapsed: z.boolean(), lastUrl: z.string().default(""),
+});
+const viewSchema = z.object({
+  id: z.string().min(1).max(64), name: z.string().trim().min(1).max(100), layout: z.enum(["command", "quad", "columns", "focus"]),
+  panes: z.array(paneSchema).min(1).max(99).refine((p) => new Set(p.map((x) => x.id)).size === p.length),
+  presets: z.array(z.object({ id: z.string().min(1), name: z.string().max(200), url: webAddress, zoom: z.number().min(75).max(125), refreshSec: z.number().int().min(0).max(86400) })).max(200),
+  sizes: z.record(z.string(), z.record(z.string(), z.number().min(0).max(100))), focusIndex: z.number().int().min(0).max(98),
+});
+/** Validate files before using them; malformed files cannot replace the user's working setup. */
+export function parseView(raw: unknown): CustomView | null {
+  const result = viewSchema.safeParse(raw);
+  return result.success ? { ...result.data, panes: result.data.panes.map((p) => ({ ...p, lastUrl: "" })) } : null;
+}
+/** Save the arrangement and its starting pages; only sites used in this view travel with it. */
+export function captureView(c: DashboardConfig, name: string, id = newId()): CustomView {
+  const urls = new Set(c.panes.flatMap((p) => p.source.kind === "url" ? [normalizeUrl(p.source.url)] : []));
+  return { id, name: name.trim(), layout: c.layout, panes: c.panes.map((p) => ({ ...p, source: { ...p.source }, lastUrl: "" })), presets: c.presets.filter((p) => urls.has(normalizeUrl(p.url))).map(cleanPreset), sizes: structuredClone(c.sizes), focusIndex: c.focusIndex };
+}
+/** Switching views changes all panels together, while keeping the library and personal settings. */
+export function applyView(c: DashboardConfig, view: CustomView): DashboardConfig {
+  return { ...c, layout: view.layout, panes: view.panes.map((p) => ({ ...p, source: { ...p.source }, lastUrl: "" })), sizes: structuredClone(view.sizes), focusIndex: Math.min(view.focusIndex, view.panes.length - 1), presets: [...c.presets, ...view.presets.filter((p) => !c.presets.some((s) => normalizeUrl(s.url) === normalizeUrl(p.url))).map((p) => ({ ...p, id: newId() }))] };
+}
+/** One view file adds to the library; it never replaces settings or imports browser sessions. */
+export function importView(c: DashboardConfig, raw: unknown): DashboardConfig | null {
+  const file = raw as { format?: unknown; view?: unknown } | null;
+  if (!file || file.format !== "command-center-view-v1") return null;
+  const view = parseView(file.view);
+  return view ? { ...c, views: [...c.views, { ...view, id: newId(), panes: view.panes.map((p) => ({ ...p, id: newId() })) }] } : null;
+}
+/** Missing templates can be restored, but existing entries are never duplicated or overwritten. */
+export function restoreExampleSites(c: DashboardConfig): DashboardConfig {
+  return { ...c, presets: [...c.presets, ...TEMPLATE_PRESETS.filter((t) => !c.presets.some((p) => p.id === t.id || normalizeUrl(p.url) === normalizeUrl(t.url))).map((t) => ({ ...t }))] };
 }

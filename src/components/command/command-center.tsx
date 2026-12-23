@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Columns3, Grid2x2, Maximize, Minimize, PanelsLeftRight, Settings, Square } from "lucide-react";
+import { Columns3, Grid2x2, Maximize, Minimize, PanelsLeftRight, Pencil, Settings, Square } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { activeShift, applyPanePatch, defaultConfig, LAYOUT_LABELS, LAYOUT_SLOTS, movePane, newId, parseConfig, slotName, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
+import { activeShift, applyView, applyPanePatch, defaultConfig, LAYOUT_LABELS, LAYOUT_SLOTS, movePane, newId, parseConfig, slotName, STORAGE_KEY, type DashboardConfig, type LayoutId, type PaneConfig } from "@/lib/dashboard-config";
 import { getDesktop } from "@/lib/desktop-bridge";
 import { DragLayer, type DragStart } from "./drag-layer";
 import { Pane } from "./pane";
@@ -92,6 +93,7 @@ const barIdle = "text-muted-foreground hover:bg-accent hover:text-foreground";
 export function CommandCenter() {
   const [config, setConfig] = useDashboardConfig();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [customize, setCustomize] = useState(false);
   const [kiosk, setKiosk] = useState(false);
   const [barShown, setBarShown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -168,9 +170,8 @@ export function CommandCenter() {
           swapTargets={config.panes.filter((p) => p.id !== pane.id).map((p) => ({ id: p.id, title: p.title }))}
           onChange={(patch) => updatePane(pane.id, patch)}
           onSwap={(other) => swap(pane.id, other)}
-          onSavePreset={(name, url) => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name, url, zoom: 100, refreshSec: 0, cropPx: 48 }] }))}
+          onSavePreset={(name, url) => setConfig((c) => ({ ...c, presets: [...c.presets, { id: newId(), name, url, zoom: 100, refreshSec: 0 }] }))}
           {...(canDrag ? { onDragStart: startDrag(index) } : {})}
-          {...(config.panes.length > 1 ? { onRemove: () => setConfig((c) => ({ ...c, panes: c.panes.filter((p) => p.id !== pane.id), focusIndex: 0 })) } : {})}
         />
       </div>
     );
@@ -249,8 +250,16 @@ export function CommandCenter() {
             {LAYOUTS.map((l) => (
               <button key={l.id} title={l.hint} aria-pressed={config.layout === l.id} onClick={() => setConfig((c) => ({ ...c, layout: l.id }))} className={cn(barBtn, config.layout === l.id ? "bg-primary text-primary-foreground" : barIdle)}>{l.icon}{LAYOUT_LABELS[l.id]}</button>
             ))}
+            <AlertDialog>
+              <AlertDialogTrigger className={cn(barBtn, barIdle)} title="Save a named setup of panels and sites"><Pencil className={ICON} />Custom view</AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader><AlertDialogTitle>Customize your panels</AlertDialogTitle><AlertDialogDescription className="text-base">You are creating a view for a specific task. Choose the panels, their sites and the arrangement, then give your view a name and save it. You can switch whole views from the top bar or share one through Settings. Your current setup stays unchanged until you save.</AlertDialogDescription></AlertDialogHeader>
+                <AlertDialogFooter><AlertDialogCancel>Not now</AlertDialogCancel><AlertDialogAction onClick={() => { setCustomize(true); setSettingsOpen(true); }}>Customize panels</AlertDialogAction></AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+            {config.views.length > 0 && <label className="flex items-center gap-2 px-3 text-sm text-muted-foreground">Saved view<select aria-label="Saved view" className="h-9 max-w-40 rounded-sm border border-border bg-background px-2 text-foreground" value="" onChange={(e) => { const view = config.views.find((v) => v.id === e.target.value); if (view) { setConfig((c) => applyView(c, view)); toast.success(`Now showing “${view.name}”`); } }}><option value="">Choose a view…</option>{config.views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
             <button title={kiosk ? "Leave full screen" : "Fill the whole screen and tuck this bar away"} onClick={() => void toggleKiosk()} className={cn(barBtn, barIdle)}>{kiosk ? <Minimize className={ICON} /> : <Maximize className={ICON} />}{kiosk ? "Exit full screen" : "Full screen"}</button>
-            <button title="Add or arrange panels, manage saved sites, and more" onClick={() => setSettingsOpen(true)} className={cn(barBtn, barIdle)}><Settings className={ICON} />Settings</button>
+            <button title="Add or arrange panels, manage saved sites, and more" onClick={() => { setCustomize(false); setSettingsOpen(true); }} className={cn(barBtn, barIdle)}><Settings className={ICON} />Settings</button>
           </div>
         </nav>
       </header>
@@ -260,7 +269,7 @@ export function CommandCenter() {
       </main>
       {drag && <DragLayer start={drag} titles={config.panes.slice(0, slots).map((p) => p.title)} onDone={endDrag} />}
 
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} />
+      <SettingsDialog customize={customize} open={settingsOpen} onOpenChange={setSettingsOpen} config={config} setConfig={setConfig} />
     </div>
   );
 }

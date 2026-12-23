@@ -9,3 +9,7 @@
 - [x] 1.1 (DEV branch): labeled larger top bar, drag-and-drop panels, merged Settings with panel list, red Load demo view, plain wording.
 - [x] 1.1 desktop: every site panel is a native browser view (fixes sign-in loops for any site), remembers last page, blocks camera/mic/notifications, strict page rules for the dashboard.
 - [ ] Confirm PowerDMS sign-in inside a panel on the user's Windows PC with the 1.1 installer (needs the agency account).
+
+- [x] Remove crop everywhere, simplify panel emptying and reset, clarify example-site feedback.
+- [x] Named custom views with top-bar editor, Settings tabs, safe single-view sharing and full backups.
+- [x] Clean obsolete code, add maintenance comments, and verify new behavior with tests and browser checks.
