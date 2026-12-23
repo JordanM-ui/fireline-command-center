@@ -164,7 +164,7 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
           <span className="min-w-12 max-w-[45%] truncate text-sm font-semibold tracking-wide" title={pane.title}>{pane.title}</span>
           <button className={iconBtn} title="Reload this panel now" onClick={refresh}><RefreshCw className="h-4 w-4" /></button>
           <span className="min-w-0 flex-1" aria-hidden />
-          <SourcePicker pane={pane} presets={presets} onChange={change} onSavePreset={onSavePreset} />
+          <SitePicker pane={pane} presets={presets} onChange={change} onSavePreset={onSavePreset} />
           {native && <button className={iconBtn} title="Go back one page" disabled={!canGoBack} onClick={() => desktop?.command(pane.id, "back")}><ArrowLeft className="h-4 w-4" /></button>}
           <span className="hidden font-mono text-[11px] text-muted-foreground @5xl:inline" title="Last reloaded at">{lastRefresh.toTimeString().slice(0, 8)}</span>
           <select className={cn(sel, "hidden @xl:block")} aria-label="Reload automatically" title="Reload automatically" value={pane.refreshSec} onChange={(e) => onChange({ refreshSec: Number(e.target.value) })}>
@@ -220,7 +220,7 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
           <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-muted-foreground">
             <AppWindow className="h-8 w-8" />
             <div className="text-base">This panel is empty</div>
-            <SourcePicker pane={pane} presets={presets} onChange={change} onSavePreset={onSavePreset} large />
+            <SitePicker pane={pane} presets={presets} onChange={change} onSavePreset={onSavePreset} large />
           </div>
         )}
       </div>
@@ -231,7 +231,7 @@ export function Pane({ pane, presets, visible, swapTargets, onChange, onSwap, on
 function BlockedFallback({ url, title, valid, desktop, problem, onRetry, onDismiss }: { url: string; title: string; valid: boolean; desktop: boolean; problem: string; onRetry: () => void; onDismiss: () => void }) {
   const heading = !valid ? "This web address isn't finished yet" : desktop ? "We couldn't open this site" : "This site won't open inside a panel here";
   const text = !valid
-    ? "Press Source at the top of this panel and paste the full address of your site (it starts with https://)."
+    ? "Press Change site at the top of this panel and paste the full address of your site (it starts with https://)."
     : desktop
       ? "Check that this computer is connected to the internet and that the web address is right, then try again."
       : "Many work sites don't allow themselves to be shown inside another page in a normal web browser. You can open it in its own window instead. The Command Center desktop app can show it right here.";
@@ -256,7 +256,7 @@ function BlockedFallback({ url, title, valid, desktop, problem, onRetry, onDismi
 const pickRow = "flex w-full items-center gap-2 rounded-sm border border-border bg-background px-2.5 py-2 text-left hover:border-primary hover:bg-accent";
 
 /** One place to choose what a panel shows: a saved site, a pasted link, or an example screen. */
-function SourcePicker({ pane, presets, onChange, onSavePreset, large }: { pane: PaneConfig; presets: AppPreset[]; onChange: (p: Partial<PaneConfig>) => void; onSavePreset: (name: string, url: string) => void; large?: boolean }) {
+function SitePicker({ pane, presets, onChange, onSavePreset, large }: { pane: PaneConfig; presets: AppPreset[]; onChange: (p: Partial<PaneConfig>) => void; onSavePreset: (name: string, url: string) => void; large?: boolean }) {
   const [open, setOpen] = useState(false);
   const [draftUrl, setDraftUrl] = useState("");
   const [draftName, setDraftName] = useState("");
@@ -266,7 +266,7 @@ function SourcePicker({ pane, presets, onChange, onSavePreset, large }: { pane: 
 
   const done = (label: string) => { setOpen(false); setError(""); toast.success(`Now showing ${label}`); };
   // Loading changes this panel immediately; saving also adds it to the saved sites list.
-  // Address cleanup is shared with Settings through normalizeUrl in dashboard-config.ts.
+  // Addresses are cleaned up by normalizeUrl in dashboard-config.ts.
   const loadLink = () => {
     const url = normalizeUrl(draftUrl);
     if (!isValidUrl(url)) { setError("That doesn't look like a web address. Try something like https://example.com"); return; }
@@ -285,7 +285,7 @@ function SourcePicker({ pane, presets, onChange, onSavePreset, large }: { pane: 
           ? "inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           : "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-border bg-background px-2 text-xs font-semibold text-foreground hover:border-primary hover:text-primary"}
       >
-        <AppWindow className="h-4 w-4" />{large ? "Choose what to show" : "Source"}
+        <AppWindow className="h-4 w-4" />{large ? "Choose what to show" : "Change site"}
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-[70vh] w-96 space-y-4 overflow-y-auto text-sm">
         <div className="space-y-1.5">

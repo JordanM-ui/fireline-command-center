@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addPane, applyView, captureView, importView, parseConfig, parseView, restoreExampleSites, applyPanePatch, assignPreset, defaultConfig, movePane, normalizeUrl } from "@/lib/dashboard-config";
+import { addPane, applyView, captureView, importView, parseConfig, parseView, restoreExampleSites, applyPanePatch, defaultConfig, movePane, normalizeUrl, presetPatch } from "@/lib/dashboard-config";
 
 describe("normalizeUrl", () => {
   it("pulls the address out of a pasted iframe embed snippet", () => {
@@ -12,31 +12,6 @@ describe("normalizeUrl", () => {
     expect(normalizeUrl(" example.com/cad ")).toBe("https://example.com/cad");
     expect(normalizeUrl("192.168.1.20:8080/roster")).toBe("http://192.168.1.20:8080/roster");
     expect(normalizeUrl("https://example.com")).toBe("https://example.com");
-  });
-});
-
-describe("assignPreset", () => {
-  const base = () => ({ ...defaultConfig(), presets: [{ id: "w", name: "Windy", url: "https://embed.windy.com/embed.html", zoom: 90, refreshSec: 60 }] });
-
-  it("shows a saved application in the chosen panel with its saved settings", () => {
-    const c = base();
-    const target = c.panes[1]!;
-    const next = assignPreset(c, "w", target.id);
-    expect(next.panes[1]).toMatchObject({ id: target.id, title: "Windy", source: { kind: "url", url: "https://embed.windy.com/embed.html" }, zoom: 90, refreshSec: 60 });
-    expect(next.panes[0]).toEqual(c.panes[0]);
-    expect(next.layout).toBe("command");
-  });
-
-  it("adds a new panel and switches to a layout where it is visible", () => {
-    const three = { ...base(), panes: base().panes.slice(0, 3) };
-    const fourth = assignPreset(three, "w", "new");
-    expect(fourth.panes).toHaveLength(4);
-    expect(fourth.layout).toBe("quad");
-
-    const fifth = assignPreset(base(), "w", "new");
-    expect(fifth.panes).toHaveLength(5);
-    expect(fifth.layout).toBe("focus");
-    expect(fifth.focusIndex).toBe(4);
   });
 });
 
@@ -69,8 +44,8 @@ describe("remembering the last page", () => {
 
   it("forgets the last page when the panel is given something else to show", () => {
     expect(applyPanePatch(pane, { source: { kind: "url", url: "https://b.example/" } }).lastUrl).toBe("");
-    const c = { ...defaultConfig(), panes: [pane], presets: [{ id: "w", name: "Windy", url: "https://embed.windy.com/", zoom: 100, refreshSec: 0 }] };
-    expect(assignPreset(c, "w", pane.id).panes[0]?.lastUrl).toBe("");
+    const saved = { id: "w", name: "Windy", url: "embed.windy.com/", zoom: 90, refreshSec: 60 };
+    expect(applyPanePatch(pane, presetPatch(saved))).toMatchObject({ title: "Windy", source: { kind: "url", url: "https://embed.windy.com/" }, zoom: 90, refreshSec: 60, lastUrl: "" });
   });
 });
 
@@ -126,5 +101,23 @@ describe("custom views and sharing", () => {
   it("drops retired options from legacy panels and saved sites", () => {
     const c = defaultConfig(); const restored = parseConfig({ ...c, panes: c.panes.map((p) => ({ ...p, cropOn: true, cropPx: 80 })), presets: c.presets.map((p) => ({ ...p, cropPx: 80 })) })!;
     expect(restored.panes[0]).not.toHaveProperty("cropOn"); expect(restored.panes[0]).not.toHaveProperty("cropPx"); expect(restored.presets[0]).not.toHaveProperty("cropPx");
+  });
+});
+
+describe("color themes", () => {
+  it("starts on the original dark blue theme and reset returns to it", () => {
+    expect(defaultConfig().theme).toBe("dark");
+  });
+  it("keeps a chosen theme in a full backup and gives older or unknown setups the dark blue theme", () => {
+    expect(parseConfig(JSON.parse(JSON.stringify({ ...defaultConfig(), theme: "sky" })))?.theme).toBe("sky");
+    const { theme: _theme, ...older } = defaultConfig();
+    expect(parseConfig(older)?.theme).toBe("dark");
+    expect(parseConfig({ ...defaultConfig(), theme: "neon" })?.theme).toBe("dark");
+  });
+  it("a custom view does not carry a color theme, so sharing one never changes someone's colors", () => {
+    const light = { ...defaultConfig(), theme: "light" as const };
+    const view = captureView(defaultConfig(), "Briefing");
+    expect("theme" in view).toBe(false);
+    expect(applyView(light, view).theme).toBe("light");
   });
 });

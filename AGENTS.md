@@ -37,7 +37,10 @@ use the editor.
 - Keep an explicit stable `--electron-version` in the packaging command: Electron is not installed locally, so Packager cannot infer its version.
 - The Windows setup wizard is electron-builder NSIS (`electron/installer.json`, `electron/make-installer.cjs`) run with `--prepackaged` on the Packager output and `signAndEditExecutable: false`, so Packager stays the single source of the app folder and no code-signing tools are downloaded.
 - Anything that ticks every second (the header clock) lives in its own leaf component so panes do not re-render on each tick.
-- Changing what a pane shows goes through `presetPatch` / `assignPreset` / `normalizeUrl` in `dashboard-config.ts` so the panel picker and the Settings dialog behave the same.
+- Changing what a pane shows goes through `presetPatch` / `applyPanePatch` / `normalizeUrl` in `dashboard-config.ts`; the pane's "Change site" picker is the only place panels are assigned (Settings has no panel list, by user decision: arranging is visual).
+- Custom view mode is state in `command-center.tsx` that edits the live dashboard and keeps a `before` snapshot for Cancel; moves outside that mode go through `arrange`, which raises the unsaved-changes question.
+- Color themes are `[data-theme]` blocks in `src/styles.css` selected by `config.theme`; components use only semantic tokens so every theme stays readable, and a new token must be added to every theme block.
+- `electron/installer.nsh` (NSIS `customInit`) asks before replacing an installed copy; keep the prompt there rather than forking electron-builder's installer script.
 - Blocked-iframe detection (browser only) is a 12s load timeout plus a manual "Not loading?" toggle, because browsers don't expose X-Frame-Options failures; the desktop app reports real load failures from the view.
 - Native views paint above the page, so they are hidden while any Radix dialog/popover is open or a panel is being dragged (`hideAll`), and a view is hidden in a layout-effect cleanup so a moving pane is re-shown by its new mount.
 - Every pane change goes through `applyPanePatch` (a new source clears `lastUrl`); reordering uses `movePane`, adding uses `addPane`, so drag-and-drop, Settings and the pane menu agree.

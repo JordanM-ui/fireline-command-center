@@ -2,8 +2,20 @@
   "appId": "com.commandcenter.desktop",
   "productName": "Command Center",
   "electronVersion": "45.8.2",
-  "directories": { "output": "../.output/installer" },
-  "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
+  "directories": {
+    "output": "../.output/installer"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "signAndEditExecutable": false
+  },
   "nsis": {
     "oneClick": false,
     "perMachine": false,
@@ -15,6 +27,7 @@
     "uninstallDisplayName": "Command Center",
     "artifactName": "Command-Center-Setup-${version}.${ext}",
     "runAfterFinish": true,
-    "deleteAppDataOnUninstall": false
+    "deleteAppDataOnUninstall": false,
+    "include": "installer.nsh"
   }
 }

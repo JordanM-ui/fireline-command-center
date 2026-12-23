@@ -20,6 +20,14 @@ export interface PaneConfig {
 
 export type LayoutId = "command" | "quad" | "columns" | "focus";
 
+// Color themes. The colors themselves live in src/styles.css under [data-theme="<id>"].
+export type ThemeId = "dark" | "light" | "sky";
+export const THEMES: { id: ThemeId; name: string; hint: string }[] = [
+  { id: "dark", name: "Dark blue", hint: "The original look. Easy on the eyes in a dim room and on wall screens left on all day." },
+  { id: "light", name: "Light", hint: "White background with dark text. Best in a bright office." },
+  { id: "sky", name: "Light blue", hint: "Soft blue background with navy text." },
+];
+
 export interface AppPreset {
   id: string;
   name: string;
@@ -31,6 +39,7 @@ export interface AppPreset {
 export interface DashboardConfig {
   version: 1;
   deptTitle: string;
+  theme: ThemeId;
   layout: LayoutId;
   panes: PaneConfig[];
   presets: AppPreset[];
@@ -101,6 +110,7 @@ export function defaultConfig(): DashboardConfig {
   return {
     version: 1,
     deptTitle: "Metro Fire Rescue · Command",
+    theme: "dark",
     layout: "command",
     panes: demoPanes(),
     presets: TEMPLATE_PRESETS.map((p) => ({ ...p })),
@@ -131,6 +141,8 @@ export function parseConfig(raw: unknown): DashboardConfig | null {
     ...base,
     ...c,
     version: 1,
+    // Setups saved before themes existed, or with an unknown theme, keep the original look.
+    theme: THEMES.some((t) => t.id === c.theme) ? (c.theme as ThemeId) : base.theme,
     panes: c.panes.map((p) => makePane(p)),
     presets: Array.isArray(c.presets) ? c.presets.map(cleanPreset) : base.presets,
     views: Array.isArray(c.views) ? c.views.map(parseView).filter((v): v is CustomView => v !== null) : [],
@@ -164,7 +176,7 @@ export function normalizeUrl(input: string): string {
 }
 
 /** The panel settings a saved application applies when it is shown in a panel. */
-// Keep preset-to-panel changes here so Settings and the Source picker behave alike.
+// The "Change site" picker on a panel applies a saved site through this.
 export function presetPatch(p: AppPreset): Partial<PaneConfig> {
   return { title: p.name, source: { kind: "url", url: normalizeUrl(p.url) }, zoom: p.zoom, refreshSec: p.refreshSec, lastUrl: "" };
 }
@@ -174,17 +186,13 @@ export function applyPanePatch(pane: PaneConfig, patch: Partial<PaneConfig>): Pa
   return { ...pane, ...patch, ...(patch.source && patch.lastUrl === undefined ? { lastUrl: "" } : {}) };
 }
 
-// A panel outside the current view is revealed: the fourth uses Grid; later ones use Single.
-function reveal(c: DashboardConfig, panes: PaneConfig[], index: number): DashboardConfig {
+/** Adds an empty panel at the end. If the current view has no room, the fourth panel uses Grid and later ones use Single. */
+export function addPane(c: DashboardConfig): DashboardConfig {
+  const panes = [...c.panes, makePane({ title: `Panel ${c.panes.length + 1}` })];
+  const index = panes.length - 1;
   let layout = c.layout;
   if (index >= LAYOUT_SLOTS[layout]) layout = index < LAYOUT_SLOTS.quad ? "quad" : "focus";
   return { ...c, panes, layout, focusIndex: layout === "focus" ? index : c.focusIndex };
-}
-
-/** Adds an empty panel at the end and switches view if needed so the new panel is on screen. */
-export function addPane(c: DashboardConfig): DashboardConfig {
-  const panes = [...c.panes, makePane({ title: `Panel ${c.panes.length + 1}` })];
-  return reveal(c, panes, panes.length - 1);
 }
 
 /** Drag and drop: lifts the panel out of position `from` and drops it at `to`; the ones in between shift over. */
@@ -195,27 +203,6 @@ export function movePane(c: DashboardConfig, from: number, to: number): Dashboar
   if (!moved) return c;
   panes.splice(to, 0, moved);
   return { ...c, panes };
-}
-
-/**
- * Shows a saved application in an existing panel, or in a new one ("new").
- * If that panel is not visible in the current layout, switches to the smallest layout that shows it.
- */
-export function assignPreset(c: DashboardConfig, presetId: string, target: string): DashboardConfig {
-  const preset = c.presets.find((p) => p.id === presetId);
-  if (!preset) return c;
-  const patch = presetPatch(preset);
-  let panes: PaneConfig[];
-  let index: number;
-  if (target === "new") {
-    panes = [...c.panes, makePane(patch)];
-    index = panes.length - 1;
-  } else {
-    index = c.panes.findIndex((p) => p.id === target);
-    if (index < 0) return c;
-    panes = c.panes.map((p) => (p.id === target ? applyPanePatch(p, patch) : p));
-  }
-  return reveal(c, panes, index);
 }
 
 /** A named view is a portable panel arrangement, not a copy of account sign-ins or shift settings. */

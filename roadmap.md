@@ -16,3 +16,9 @@
 
 - [x] Add a confirmed uninstall button for the running Windows installation; keep settings and explain unsupported copies.
 - [ ] Confirm the new in-app uninstall button opens the current copy’s wizard on the user’s Windows PC (not available in this sandbox).
+
+- [x] Custom view mode on the dashboard itself (no Settings editor), "Change site" button, unsaved-move prompt (Yes keeps the move).
+- [x] Settings: Themes & colors tab (dark blue, light, light blue) with the shift schedule beside it, Saved sites moved to Custom views, "Your panels" removed.
+- [x] Top bar groups spaced apart; setup wizard asks before replacing an older installed copy.
+- [x] Remove unused code, update tests, README and notes; verify in the browser.
+- [ ] Run make-installer.bat on Windows and confirm the wizard asks before replacing an older copy (cannot be built or run in this sandbox).

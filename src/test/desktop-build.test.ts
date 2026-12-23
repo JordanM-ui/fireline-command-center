@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -32,6 +32,13 @@ describe("desktop build discovery", () => {
     expect(nsis.createStartMenuShortcut).toBe(true);
     expect(nsis.deleteAppDataOnUninstall).toBe(false);
     expect(scripts["desktop:installer"]).toContain("make-installer.cjs");
+  });
+  it("setup wizard asks before replacing an older installed copy", () => {
+    const { nsis } = require("../../electron/installer.json");
+    const script = readFileSync(path.join(import.meta.dirname, "../../electron", nsis.include), "utf8");
+    expect(script).toContain("!macro customInit");
+    expect(script).toContain("MB_YESNO");
+    expect(script).toContain("Quit");
   });
   it("opens dist/client builds", () => {
     const root = path.join(fixture(), "dist");

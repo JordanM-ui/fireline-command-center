@@ -57,15 +57,15 @@ A packaged app may show an unknown-publisher warning because it is unsigned.
 
 ## Using the dashboard
 
-- **Top bar**: choose an arrangement (Split, Grid, Columns, Single), create a **Custom view**, choose a **Saved view**, go Full screen, or open Settings. In full screen, move the mouse to the very top of the screen to bring the bar back.
-- **Source** button on a panel: pick a saved site, paste a new web address, or pick an example screen.
-- **Six dots** at a panel's top-left corner: hold and drag to move the panel; the others slide out of the way. "Swap position" in the panel's options (sliders button) does the same without dragging.
+- **Top bar**: four separate groups — arrangement (Split, Grid, Columns, Single), **Custom view** with the **Saved view** list, Full screen, and Settings. In full screen, move the mouse to the very top of the screen to bring the bar back.
+- **Change site** button on a panel: pick a saved site, paste a new web address, or pick an example screen.
+- **Six dots** at a panel's top-left corner: hold and drag to move the panel; the others slide out of the way. "Swap position" in the panel's options (sliders button) does the same without dragging. After a move the app says **"Changes are unsaved. Would you like to save changes?"** — Yes keeps the new places, No puts the panels back, and Open Custom view lets you keep arranging.
 - **Reload** beside a panel title refreshes that panel. **Auto-reload** is for boards that do not update themselves; leave it off while filling forms or signing in.
-- **Empty this panel** clears its content but keeps its place on the dashboard. Use **Source** to fill it again.
-- **Custom view** (pencil): explains the process, then opens a draft editor. Name the view, choose the arrangement and panel sites, then press **Save view**. Closing without saving discards draft changes. Use **Saved view** in the top bar to switch an entire setup in one action.
-- **Settings → Panels & sites**: panel list, saved sites, and shift schedule. **Add example sites** restores missing starter entries and tells you when they are already present.
-- **Settings → Custom views**: use, edit, delete, export one specific view, or import a view from another user. Imports add to your library rather than replacing it. View files contain starting addresses, not sign-in cookies or last-visited session links. Check addresses for private access codes before sharing.
-- **Settings → Backup & reset**: **Save full backup** copies ALL settings, saved sites, current panels and every custom view. **Restore full backup** asks before replacing your entire setup. **Reset data** asks “Start over?” and restores the starting demo screens and defaults, removing your saved sites and custom views. It does not delete anything on your websites or clear their sign-ins.
+- **Empty this panel** clears its content but keeps its place on the dashboard. Use **Change site** to fill it again.
+- **Custom view** (pencil): explains the process, then turns on Custom view mode on the dashboard itself. Drag panels, press **Change site**, pick an arrangement, use **Add a panel**, then name the view and press **Save view**. **Cancel** puts everything back. Use **Saved view** in the top bar to switch an entire setup in one action.
+- **Settings → Themes & colors**: choose **Dark blue** (the original), **Light** or **Light blue**; each keeps text, status and chart colors readable on its background. The shift schedule is beside it.
+- **Settings → Custom views**: use, edit (opens the view on the dashboard), delete, export one specific view, or import a view from another user. Imports add to your library rather than replacing it. View files contain starting addresses, not sign-in cookies or last-visited session links. Check addresses for private access codes before sharing. **Saved sites** is on this tab too; **Add example sites** restores missing starter entries and tells you when they are already present.
+- **Settings → Backup & reset**: **Save full backup** copies ALL settings, saved sites, current panels and every custom view. **Restore full backup** asks before replacing your entire setup. **Reset data** asks “Start over?” and restores the starting demo screens, the dark blue theme and defaults, removing your saved sites and custom views. It does not delete anything on your websites or clear their sign-ins.
 - The browser version and desktop app keep separate setups. Website policies may expire a login overnight even though the desktop app saves cookies and the last page.
 
 ## Where things are
